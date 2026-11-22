@@ -27,6 +27,28 @@ typedef void (__cdecl* DemasterUploadObserver)(uint32_t target, int32_t level, i
     int32_t height, int32_t border, uint32_t format, uint32_t type, const void* pixels);
 // Told with the file name after every LoadImageIntoWorldStruct that returns true for a slot below 35.
 typedef void (__cdecl* DemasterWorldTextureObserver)(const char* file);
+// What the Demaster made of a texture it saw sent (setTextureIdentityObserver): told after every level-0
+// glTexImage2D of GL_TEXTURE_2D its hook sees (texture.cpp, HookGlTexImage2D) and after every battle stage page it
+// sends from a file (texturepatch_v2_battleScenery.cpp, _bspGl), with the texture bound then. The pointers live only
+// for the call.
+enum : uint32_t {
+    DemasterTextureNotHashed = 0,       // passed on as it came: not hashed (hashing off, no data, 1024 or larger)
+    DemasterTextureHashed = 1,          // hashed, no replacement: passed on as it came
+    DemasterTextureHashReplaced = 2,    // hashed and sent as the hashOutput file `replacement` instead
+    DemasterTextureStagePage = 3,       // a battle stage page sent as the file `replacement` (`page`: 16..21)
+};
+struct DemasterTextureIdentity {
+    uint32_t size;                      // sizeof(DemasterTextureIdentity) of the build that filled it
+    uint32_t kind;                      // DemasterTexture*
+    uint32_t boundId;                   // GL_TEXTURE_BINDING_2D at the upload
+    int32_t width, height, internalFormat;   // as the engine sent it (kinds 0..2); the file's image (kind 3)
+    uint32_t textureType;               // the texture type the Demaster read last from the engine's texture header
+    uint32_t page;                      // kind 3: the stage page; 0 otherwise
+    uint64_t hashHigh, hashLow;         // kinds 1, 2: XXH128 of the engine's level 0 (seed 0x85EBCA77); 0 otherwise
+    const char* replacement;            // kinds 2, 3: the file sent in its place; null otherwise
+    const char* engineFile;             // the file the engine opened last, as the Demaster keeps it; null when none
+};
+typedef void (__cdecl* DemasterTextureIdentityObserver)(const DemasterTextureIdentity* identity);
 
 struct DemasterExtensionV1 {
     uint32_t size;                    // sizeof(DemasterExtensionV1) of the build that filled it
@@ -74,5 +96,7 @@ struct DemasterExtensionV1 {
     // sRGB format, format, sRGB format, type, supported}.
     const void* textureFormatTable;
     uint32_t textureFormatCount;
+    // What the Demaster made of each texture it saw sent (DemasterTextureIdentity, above).
+    void(__cdecl* setTextureIdentityObserver)(DemasterTextureIdentityObserver observer);
 };
 }

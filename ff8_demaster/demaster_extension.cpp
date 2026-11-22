@@ -19,6 +19,7 @@ DWORD* GetAtlasResolutionGfs(uint32_t battleId, int32_t a2, DWORD* width, DWORD*
 void __cdecl SetWorldTextureObserver(DemasterWorldTextureObserver observer);
 void __cdecl SetReplacementUpload(DemasterReplacementUpload upload);
 void __cdecl SetUploadObserver(DemasterUploadObserver observer);
+void __cdecl SetTextureIdentityObserver(DemasterTextureIdentityObserver observer);
 extern "C" int __cdecl SubImageDropped();
 
 namespace {
@@ -73,6 +74,7 @@ extern "C" __declspec(dllexport) const DemasterExtensionV1* __cdecl DemasterGetE
 	static_assert(sizeof(TextureFormatInfo) == 24, "the format rows the API describes are 24 bytes");
 	filled.textureFormatTable = s_textureFormat;
 	filled.textureFormatCount = static_cast<uint32_t>(sizeof(s_textureFormat) / sizeof(s_textureFormat[0]));
+	filled.setTextureIdentityObserver = &SetTextureIdentityObserver;
 	extension = filled;
 	return &extension;
 }

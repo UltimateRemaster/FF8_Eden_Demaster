@@ -62,7 +62,8 @@ int main(int count, char** arguments) {
                 reinterpret_cast<const void*>(extension->setWorldTextureObserver),
                 reinterpret_cast<const void*>(extension->setReplacementUpload),
                 reinterpret_cast<const void*>(extension->setUploadObserver),
-                reinterpret_cast<const void*>(extension->subImageDropped), extension->imageGetRawData, extension->textureFormatTable};
+                reinterpret_cast<const void*>(extension->subImageDropped), extension->imageGetRawData, extension->textureFormatTable,
+                reinterpret_cast<const void*>(extension->setTextureIdentityObserver)};
             for (size_t index = 0; index < sizeof addresses / sizeof addresses[0]; ++index)
                 Require(addresses[index] && inside(addresses[index]), "field " + std::to_string(index) + " is not an address of the DLL");
             // Imports are not resolved in this mapping: the slot still holds its hint/name entry.
@@ -90,6 +91,14 @@ int main(int count, char** arguments) {
             // No content decided in this mapping (no DllMain): the standard path, which drops no sub-image.
             if (extension->subImageDropped)
                 Require(extension->subImageDropped() == 0, "a sub-image was dropped before any content was decided");
+            // The identity notice: the last field of this layout, a setter that keeps one observer (null removes it).
+            Require(extension->size >= offsetof(DemasterExtensionV1, setTextureIdentityObserver) + sizeof(void*),
+                    "the build has no texture identity observer");
+            static_assert(sizeof(DemasterTextureIdentity) == 56, "the identity notice is 56 bytes on x86");
+            if (extension->setTextureIdentityObserver) {
+                extension->setTextureIdentityObserver([](const DemasterTextureIdentity*) {});
+                extension->setTextureIdentityObserver(nullptr);
+            }
             Require(get() == extension, "a second call returned another structure");
         }
     }

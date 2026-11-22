@@ -38,6 +38,15 @@ addresses addons used to find at fixed offsets of one build (image loader and cr
 battle atlas detour) and three hook points: a World texture observer, a replacement-upload hook and an observer of the
 uploads the Demaster sends through the trampoline. Fields are only appended; `size` tells how many a build has.
 
+Appended later: `subImageDropped`, `imageGetRawData`, the format table and `setTextureIdentityObserver`. The last one
+tells, after every level-0 `glTexImage2D` of `GL_TEXTURE_2D` the Demaster's hook sees and after every battle stage page
+it sends from a file, what it made of that texture (`DemasterTextureIdentity`):
+- the texture bound then, and the size and format as the engine sent it;
+- whether it was hashed (XXH128 of level 0, seed `0x85EBCA77`), and whether it was sent as a `hashOutput` file or a stage
+  file instead, with that file;
+- the file the engine opened last, and the texture type the Demaster read last from the engine's texture header.
+The pointers live only for the call.
+
 ## Tests and build
 
 - `tools\run_tests.cmd`: the pure logic (mip level sizes, packed chunk names, content profiles), x86, no GL.

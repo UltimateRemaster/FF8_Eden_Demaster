@@ -66,8 +66,22 @@ extern "C" __declspec(noinline) XXH128_hash_t* __cdecl DemasterTextureHash(XXH12
 // ============================================================
 static DemasterReplacementUpload replacementUpload = nullptr;
 static DemasterUploadObserver uploadObserver = nullptr;
+static DemasterTextureIdentityObserver identityObserver = nullptr;
 void __cdecl SetReplacementUpload(DemasterReplacementUpload upload) { replacementUpload = upload; }
 void __cdecl SetUploadObserver(DemasterUploadObserver observer) { uploadObserver = observer; }
+void __cdecl SetTextureIdentityObserver(DemasterTextureIdentityObserver observer) { identityObserver = observer; }
+// What became of a texture sent now (demaster_extension.h, DemasterTextureIdentity), told to the observer if any.
+void TellTextureIdentity(DemasterTextureIdentity& identity, const std::string& replacement)
+{
+	const auto observer = identityObserver;
+	if (!observer)
+		return;
+	identity.size = sizeof(DemasterTextureIdentity);
+	identity.textureType = TEX_TYPE;
+	identity.replacement = replacement.empty() ? nullptr : replacement.c_str();
+	identity.engineFile = LastFilePath.empty() ? nullptr : LastFilePath.c_str();
+	observer(&identity);
+}
 static void* TrampolineUpload(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height,
 	GLint border, GLenum format, GLenum type, const void* pixels)
 {
@@ -85,7 +99,8 @@ static void* ReplacementUpload(uint64_t key, const bimg::ImageContainer* image, 
 	return TrampolineUpload(target, level, internalformat, width, height, border, format, type, pixels);
 }
 
-void* TextureHashingSaveLoad(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void* data, GLuint boundId, int lengthModifier, bool& returns)
+void* TextureHashingSaveLoad(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void* data, GLuint boundId, int lengthModifier, bool& returns,
+	DemasterTextureIdentity& identity, std::string& replacement)
 {
 	returns = false;
 	if(HASH_ENABLED) //=======HASHING====//
@@ -108,6 +123,9 @@ void* TextureHashingSaveLoad(GLenum target, GLint level, GLint internalformat, G
 			DemasterTextureHash(&hashed, data, static_cast<size_t>(hashLength), 0x85EBCA77U);
 			const auto low64 = hashed.low64, high64 = hashed.high64;
 			hashCopy = high64;
+			identity.kind = DemasterTextureHashed;
+			identity.hashHigh = high64;
+			identity.hashLow = low64;
 			std::filesystem::path destinationPath = std::filesystem::current_path();
 			destinationPath.append(std::string(DIRECT_IO_EXPORT_DIR)
 				+ "hashOutput");
@@ -173,6 +191,8 @@ void* TextureHashingSaveLoad(GLenum target, GLint level, GLint internalformat, G
 					if (loadedTextures.contains(hashCopy))
 					{
 						const loadedTextureInformation& loaded = loadedTextures[hashCopy];
+						identity.kind = DemasterTextureHashReplaced;
+						replacement = importPath;
 						returns = true;
 						return ReplacementUpload(hashCopy, nullptr, target, level, internalformat,
 							static_cast<GLsizei>(loaded.width), static_cast<GLsizei>(loaded.height), border, format, type, loaded.data);
@@ -190,6 +210,8 @@ void* TextureHashingSaveLoad(GLenum target, GLint level, GLint internalformat, G
 							OutputDebug("Loading custom HD texture: %s!", destinationPath.string().c_str());
 
 						
+							identity.kind = DemasterTextureHashReplaced;
+							replacement = importPath;
 							if(bimg::isCompressed(imageContainer->m_format))
 							{
 								RenderTexture(imageContainer); //redundant on checking two times for compression, but whatev
@@ -244,8 +266,18 @@ void* __stdcall HookGlTexImage2D(GLenum target,
 	
 	// === HASHING AND LOADING TEXTURES === //
 	bool returns;
+	DemasterTextureIdentity identity{};
+	identity.kind = DemasterTextureNotHashed;
+	identity.boundId = boundId;
+	identity.width = width;
+	identity.height = height;
+	identity.internalFormat = internalformat;
+	std::string replacement;
 	void* value1 = TextureHashingSaveLoad(target, level, internalformat, width, height, border, format, type, data, boundId,
-	                                      lengthModifier, returns);
+	                                      lengthModifier, returns, identity, replacement);
+	// What became of it, told before the engine's own upload goes on (it reaches GL right below, unchanged).
+	if (target == GL_TEXTURE_2D && level == 0)
+		TellTextureIdentity(identity, replacement);
 	if (returns) return value1;
 
 	

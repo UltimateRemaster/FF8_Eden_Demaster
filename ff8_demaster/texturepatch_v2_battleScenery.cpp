@@ -2,6 +2,9 @@
 #include <chrono>
 
 #include "config.h"
+#include "opengl.h"
+#include "demaster_extension.h"
+void TellTextureIdentity(DemasterTextureIdentity& identity, const std::string& replacement);
 extern int BATTLE_STAGE_ANIMATION_DELAY;
 extern BOOL BATTLE_STAGE_FORCE_RELOAD;
 
@@ -154,7 +157,19 @@ void _bspGl()
 
 	if (LoadImageIntoBattleSceneryStruct(tPage - 16, tPage, localn))
 	{
-		RenderTexture(bss[tPage - 16].current());
+		const auto& sent = bss[tPage - 16].current();
+		RenderTexture(sent);
+		// The stage page went as this file (demaster_extension.h, DemasterTextureStagePage).
+		if (const bimg::ImageContainer* image = sent)
+		{
+			DemasterTextureIdentity identity{};
+			identity.kind = DemasterTextureStagePage;
+			identity.boundId = GetCurrentBoundTextureID();
+			identity.width = static_cast<int32_t>(image->m_width);
+			identity.height = static_cast<int32_t>(image->m_height);
+			identity.page = tPage;
+			TellTextureIdentity(identity, sent.localPath);
+		}
 	}
 	return;
 }
