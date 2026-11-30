@@ -61,6 +61,27 @@ static bool WorldTextureLoaded(const size_t texIndex, const char* const localn)
 	return true;
 }
 
+// ============================================================
+// WHICH WORLD IMAGE HOLDS A RANGE OF BYTES (demaster_extension.h, worldImageSlot)
+// A slot's buffer is set once, when LoadImageIntoWorldStruct first loads it (bActive), and nothing writes it again.
+// ============================================================
+int32_t __cdecl WorldImageSlot(const void* pixels, uint32_t bytes)
+{
+	const auto begin = reinterpret_cast<uintptr_t>(pixels);
+	if (!pixels || !bytes || begin > UINTPTR_MAX - bytes)
+		return -1;
+	for (int32_t slot = 0; slot < static_cast<int32_t>(sizeof(ws) / sizeof(ws[0])); ++slot)
+	{
+		const auto& world = ws[slot];
+		if (!world.bActive || !world.buffer || !world.buffer->m_data)
+			continue;
+		const auto data = reinterpret_cast<uintptr_t>(world.buffer->m_data);
+		if (begin >= data && begin - data <= world.buffer->m_size && bytes <= world.buffer->m_size - (begin - data))
+			return slot;
+	}
+	return -1;
+}
+
 //you can't just create new folder because >WEEP< - too lazy to find the cause
 DWORD lastKnownTextureId{ 0 };
 bool LoadImageIntoWorldStruct(size_t texIndex, const char* const localn, int tPage, int palette)
@@ -292,27 +313,33 @@ DWORD WtpCheck()
 
 	if (textureIndex < 0) //disabled textures are set to -1;
 		return 0;
+	// DDSorPNG answers whether the file it leaves in localn exists (true: neither the .dds nor the .png). The upload
+	// used to ask the file system again with GetFileAttributesA for that same name, once per World texture upload.
+	bool missing = true;
 	if (textureType == 18 && lastKnownTextureId == textureIndex)//(textureIndex < 20 && (tPage > 14 && tPage < 26))
 	{
-		if (DDSorPNG(localn, 256, "%stextures\\world\\dat\\texl\\texl_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, palette))
-			DDSorPNG(localn, 256, "%stextures\\world\\dat\\texl\\texl_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, 0);
+		missing = DDSorPNG(localn, 256, "%stextures\\world\\dat\\texl\\texl_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, palette);
+		if (missing)
+			missing = DDSorPNG(localn, 256, "%stextures\\world\\dat\\texl\\texl_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, 0);
 	}
 	else if (textureType == 18)
 	{
-		if (DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, palette))
-			DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, 0);
+		missing = DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, palette);
+		if (missing)
+			missing = DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, 0);
 	}
 	else if (textureType == 0)
 	{
 		//giving different name to avoid collisions as some of these have the same textureIndex.
 		// I do wonder if the texture index does anything for this part. Minimap seems to use many different ones.
-		if (DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset0_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, palette))
-			DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset0_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, 0);
+		missing = DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset0_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, palette);
+		if (missing)
+			missing = DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset0_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, 0);
 
 		//return 1; //force attempt to override
 	}
 
-	if (GetFileAttributesA(localn) == INVALID_FILE_ATTRIBUTES)
+	if (missing)
 	{
 		//OutputDebug("%s::Failed to Load: %s\n", __func__, localn); //spamming message!
 		return 0;

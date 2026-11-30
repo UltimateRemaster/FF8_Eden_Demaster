@@ -47,6 +47,11 @@ it sends from a file, what it made of that texture (`DemasterTextureIdentity`):
 - the file the engine opened last, and the texture type the Demaster read last from the engine's texture header.
 The pointers live only for the call.
 
+Appended on 29/11/2026: `worldImageSlot(pixels, bytes)`, the World texture slot (0 to 34) whose decoded image holds all
+those bytes, or -1. A World image is decoded once (`LoadImageIntoWorldStruct`, `texturepatch_v2_world.cpp`) and only
+read after that (`RenderTexture`), so the same bytes stay at the same place until the process ends: an addon that keeps
+what it made of an upload can reuse it for the next upload of the same range without reading the pixels again.
+
 ## Tests and build
 
 - `tools\run_tests.cmd`: the pure logic (mip level sizes, packed chunk names, content profiles), x86, no GL.

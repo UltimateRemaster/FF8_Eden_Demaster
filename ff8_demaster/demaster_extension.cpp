@@ -20,6 +20,7 @@ void __cdecl SetWorldTextureObserver(DemasterWorldTextureObserver observer);
 void __cdecl SetReplacementUpload(DemasterReplacementUpload upload);
 void __cdecl SetUploadObserver(DemasterUploadObserver observer);
 void __cdecl SetTextureIdentityObserver(DemasterTextureIdentityObserver observer);
+int32_t __cdecl WorldImageSlot(const void* pixels, uint32_t bytes);
 extern "C" int __cdecl SubImageDropped();
 
 namespace {
@@ -75,6 +76,7 @@ extern "C" __declspec(dllexport) const DemasterExtensionV1* __cdecl DemasterGetE
 	filled.textureFormatTable = s_textureFormat;
 	filled.textureFormatCount = static_cast<uint32_t>(sizeof(s_textureFormat) / sizeof(s_textureFormat[0]));
 	filled.setTextureIdentityObserver = &SetTextureIdentityObserver;
+	filled.worldImageSlot = &WorldImageSlot;
 	extension = filled;
 	return &extension;
 }

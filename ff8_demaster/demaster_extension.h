@@ -98,5 +98,9 @@ struct DemasterExtensionV1 {
     uint32_t textureFormatCount;
     // What the Demaster made of each texture it saw sent (DemasterTextureIdentity, above).
     void(__cdecl* setTextureIdentityObserver)(DemasterTextureIdentityObserver observer);
+    // The world texture slot (0..34) whose decoded image holds all `bytes` bytes at `pixels`, or -1. A world image is
+    // decoded once (texturepatch_v2_world.cpp, LoadImageIntoWorldStruct) and only read after that (RenderTexture): the
+    // same bytes stay at the same place until the process ends. Ask on the thread that sends the textures.
+    int32_t(__cdecl* worldImageSlot)(const void* pixels, uint32_t bytes);
 };
 }
