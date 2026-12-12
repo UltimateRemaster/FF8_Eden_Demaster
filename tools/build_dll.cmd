@@ -2,6 +2,16 @@
 setlocal
 
 rem ============================================================
+rem THE WORKSPACE'S SOURCE GATE, WHEN THE REPOSITORY SITS IN ONE
+rem A workspace may refuse a build by its sources before anything is compiled; a clone by itself has no gate.
+rem ============================================================
+set "SOURCE_GATE=%~dp0..\..\..\tools\screen-reading-gate\gate.cmd"
+if not exist "%SOURCE_GATE%" goto gate_passed
+call "%SOURCE_GATE%" FF8_Eden_Demaster
+if errorlevel 1 exit /b 1
+:gate_passed
+
+rem ============================================================
 rem BUILD THE DEMASTER DLL INTO .build\eden (NEVER INTO THE GAME)
 rem Release|Win32 by default; "build_dll.cmd debug" builds Debug|Win32, as the Lunar Cry 4 and standard DLLs were built
 rem (docs/LUNARCRY4_DEMASTER_DIFF.md 2.1). Release links vendor\lib\bgfx\*Release.lib (tools\build_bgfx_release.py).

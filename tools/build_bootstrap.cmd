@@ -2,6 +2,16 @@
 setlocal
 
 rem ============================================================
+rem THE WORKSPACE'S SOURCE GATE, WHEN THE REPOSITORY SITS IN ONE
+rem A workspace may refuse a build by its sources before anything is compiled; a clone by itself has no gate.
+rem ============================================================
+set "SOURCE_GATE=%~dp0..\..\..\tools\screen-reading-gate\gate.cmd"
+if not exist "%SOURCE_GATE%" goto gate_passed
+call "%SOURCE_GATE%" FF8_Eden_Demaster
+if errorlevel 1 exit /b 1
+:gate_passed
+
+rem ============================================================
 rem LOCATE THE BOOTSTRAP SOURCES AND LOCAL WINDOWS BUILD TOOLS
 rem Compile the standalone entry point without the legacy manager UI.
 rem ============================================================

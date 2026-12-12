@@ -26,17 +26,6 @@ void* __stdcall HookGlViewport(GLint x, GLint y, GLsizei width, GLsizei height);
 typedef void __stdcall GlViewport(GLint x, GLint y, GLsizei width, GLsizei height);
 inline void* oglViewport;
 
-struct frameStructure
-{
-    char * pixels;
-    int width;
-    int height;
-    int channels;
-};
-
-inline frameStructure frame;
-
-
 //====Other OpenGL functions
 typedef void(__stdcall* OglClear)(GLbitfield);
 static OglClear oglClear;
@@ -64,7 +53,6 @@ void ImGui_DisplayTexturesSection();
 
 GLuint GetCurrentBoundTextureID();
 
-void DumpTextureToDisk(GLuint textureID);
 void ReuploadTexture(GLuint textureID);
 
 void CheckCreateImGuiTextureDumpDirectory(std::string& directoryPath);

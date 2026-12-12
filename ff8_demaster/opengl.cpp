@@ -166,12 +166,6 @@ void ImGui_DisplayTexturesSection()
 
             ImGui::SameLine();
             ImGui::PushID(texInfo.id);
-            if(ImGui::Button("Dump"))
-            {
-                DumpTextureToDisk(texInfo.id);
-            }
-            
-            ImGui::SameLine();
             if(ImGui::Button("Upload"))
             {
                 ReuploadTexture(texInfo.id);
@@ -206,99 +200,6 @@ GLuint GetCurrentBoundTextureID()
     GLint currentTexture;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &currentTexture);
     return static_cast<GLuint>(currentTexture);
-}
-
-void DumpTextureToDisk(GLuint textureID)
-{
-    std::string directoryPath;
-    CheckCreateImGuiTextureDumpDirectory(directoryPath);
-    std::string textureFilePath = directoryPath + "texture_" + std::to_string(textureID) + ".png";
-
-    if (g_capturedTextures.find(textureID) == g_capturedTextures.end())
-    {
-        OutputDebug("DumpTextureToDisk: Texture ID %u not found in captured list.", textureID);
-        return;
-    }
-
-    const auto& texInfo = g_capturedTextures[textureID];
-    const int width = texInfo.width;
-    const int height = texInfo.height;
-
-    GLint isCompressed = 0;
-    glBindTexture(GL_TEXTURE_2D, textureID);
-    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_COMPRESSED, &isCompressed);
-
-    bx::FileWriter writer;
-    if (!bx::open(&writer, bx::FilePath(textureFilePath.c_str())))
-    {
-        OutputDebug("Failed to open file for writing: %s", textureFilePath.c_str());
-        glBindTexture(GL_TEXTURE_2D, 0);
-        return;
-    }
-
-    bx::DefaultAllocator allocator;
-
-    if (isCompressed)
-    {
-        GLint currentInternalFormat = 0;
-        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_INTERNAL_FORMAT, &currentInternalFormat);
-        
-        if (currentInternalFormat != texInfo.internalFormat)
-        {
-            OutputDebug("Texture %u format updated on GPU: %s -> %s", textureID,
-                InternalFormatToString(texInfo.internalFormat),
-                InternalFormatToString(currentInternalFormat));
-        }
-
-        GLint compressedSize = 0;
-        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_COMPRESSED_IMAGE_SIZE, &compressedSize);
-
-        std::vector<unsigned char> compressedData(compressedSize);
-        glGetCompressedTexImage(GL_TEXTURE_2D, 0, compressedData.data());
-        
-        bimg::TextureFormat::Enum srcFormat = GLFormatToBimgFormat(currentInternalFormat);
-
-        if (srcFormat != bimg::TextureFormat::Unknown)
-        {
-            std::vector<unsigned char> decompressedPixels(width * height * 4);
-
-            bimg::imageDecodeToRgba8(
-                &allocator,
-                decompressedPixels.data(),
-                compressedData.data(),
-                width,
-                height,
-                width * 4,
-                srcFormat
-            );
-
-            bimg::imageWritePng(&writer, width, height, width * 4, decompressedPixels.data(), bimg::TextureFormat::RGBA8, true);
-        }
-        else
-        {
-            OutputDebug("Failed to dump texture %u: Unsupported compressed format (%s).", textureID, InternalFormatToString(currentInternalFormat));
-        }
-    }
-    else
-    {
-        // This path is for textures that are confirmed to be uncompressed
-        OutputDebug("Dumping uncompressed texture ID %u...", textureID);
-        const int channels = 4;
-        std::vector<unsigned char> pixels(width * height * channels);
-
-        GLint previous_alignment;
-        glGetIntegerv(GL_PACK_ALIGNMENT, &previous_alignment);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-
-        glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-
-        glPixelStorei(GL_PACK_ALIGNMENT, previous_alignment);
-
-        bimg::imageWritePng(&writer, width, height, width * channels, pixels.data(), bimg::TextureFormat::RGBA8, false);
-    }
-
-    bx::close(&writer);
-    glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 void ReuploadTexture(GLuint textureID)
@@ -475,25 +376,6 @@ void ViewportBackdoorInject(bool& backdoorUsed)
 
     //leave below as final line
     backdoorUsed = true;
-}
-
-void GetBackBufferPixels(const GLsizei width, const GLsizei height)
-{
-    //Working code to get last backBuffer into file
-    if(frame.pixels == nullptr)
-    {
-        frame.channels = 4;
-        frame.width = width;
-        frame.height = height;
-        frame.pixels = new char[frame.width * frame.height * frame.channels];
-    }
-    glReadPixels(0,0,frame.width,frame.height,GL_RGBA,GL_UNSIGNED_BYTE,frame.pixels);
-    if(glfwGetKey(ffWindow, GLFW_KEY_F2) == GLFW_PRESS)
-    {
-        File file("frame.bin", FileOpenMode::write);
-        file.WriteBuffer(frame.pixels, frame.width * frame.height * frame.channels);
-        file.Close();
-    }
 }
 
 void* __stdcall HookGlViewport(const GLint x, const GLint y, const GLsizei width, const GLsizei height)
