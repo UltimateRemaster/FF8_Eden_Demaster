@@ -21,11 +21,11 @@ DWORD __cdecl _bhpMonsterStructVoid(int batId)
 	if (batId < 0 || batId>144)
 		return -1;
 	char localn[256]{ 0 };
-	DDSorPNG(localn, 256, "%stextures\\battle.fs\\hd_new\\c0m%03d_0", DIRECT_IO_EXPORT_DIR, batId);
+	DDSorPNG(localn, 256, "textures\\battle.fs\\hd_new\\c0m%03d_0", batId);
 	int maxPal = 0;
 	int _strlen = strlen(localn);
 	
-	if(GetFileAttributesA(localn) != INVALID_FILE_ATTRIBUTES)
+	if(demaster::gameFiles.Exists(localn))
 	{
 		DWORD res = GetImageAtlasSideFast(localn);
 		InjectMonsterAtlasResolution(res);
@@ -36,7 +36,7 @@ DWORD __cdecl _bhpMonsterStructVoid(int batId)
 	while (true)
 	{
 		localn[_strlen - 5] = '0' + maxPal;
-		if (GetFileAttributesA(localn) == INVALID_FILE_ATTRIBUTES)
+		if (!demaster::gameFiles.Exists(localn))
 		{
 			if (maxPal == 0)
 			{
@@ -120,8 +120,8 @@ BYTE _bhpVoid()
 		monsId[3] = '\0';
 		int intMonsId = atoi(monsId);
 
-		DDSorPNG(localPath, 256, "%stextures\\battle.fs\\hd_new\\c0m%03d_0", DIRECT_IO_EXPORT_DIR, intMonsId);
-		if (GetFileAttributesA(localPath) == INVALID_FILE_ATTRIBUTES) //file doesn't exist, so please do not replace textures
+		DDSorPNG(localPath, 256, "textures\\battle.fs\\hd_new\\c0m%03d_0", intMonsId);
+		if (!demaster::gameFiles.Exists(localPath)) //file doesn't exist, so please do not replace textures
 			return 0;
 
 		*texture_file_enemy_ex_Id = 1000 + intMonsId;
@@ -142,8 +142,8 @@ BYTE _bhpVoid()
 		gfId[3] = '\0';
 		int intGfId = atoi(gfId);
 
-		DDSorPNG(localPath, 256, "%stextures\\battle.fs\\hd_new\\mag%03d_0", DIRECT_IO_EXPORT_DIR, intGfId);
-		if (GetFileAttributesA(localPath) == INVALID_FILE_ATTRIBUTES) //file doesn't exist, so please do not replace textures
+		DDSorPNG(localPath, 256, "textures\\battle.fs\\hd_new\\mag%03d_0", intGfId);
+		if (!demaster::gameFiles.Exists(localPath)) //file doesn't exist, so please do not replace textures
 			return 0;
 
 		const DWORD gfTexResolution = GetImageAtlasSideFast(localPath);

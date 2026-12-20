@@ -6,6 +6,7 @@
 #include "../ff8_demaster/file_read.h"
 #include "../ff8_demaster/image_header.h"
 #include "../ff8_demaster/upload_levels.h"
+#include "game_folder.h"
 
 #include <cstdio>
 #include <cstring>
@@ -87,56 +88,38 @@ void PackedNames() {
 // ============================================================
 void Profiles(const std::filesystem::path& root) {
     using demaster::ContentProfile;
-    const auto folder = [&root](const char* name) {
-        const auto path = root / name;
+    // A game whose battle textures are these, all of a mod: a PNG of that size, or any .dds.
+    struct Texture { const char* name; uint32_t width = 0, height = 0; };
+    const auto game = [&root](const char* folder, const std::vector<Texture>& textures) {
+        const auto path = root / folder;
         std::filesystem::remove_all(path);
-        std::filesystem::create_directories(path);
-        return path;
+        std::string files;
+        for (const auto& texture : textures) {
+            const auto file = path / "mods" / "Art" / "textures" / "battle.fs" / "hd_new" / texture.name;
+            std::filesystem::create_directories(file.parent_path());
+            if (texture.width) WritePng(file, texture.width, texture.height);
+            else WriteFile(file);
+            files += std::string(files.empty() ? "" : ",") + "\"textures/battle.fs/hd_new/" + texture.name + "\":0";
+        }
+        game_folder::WriteText(path / "mods" / "mods_manifest.json", "{\"schema\":1,\"sources\":[\"mods/Art\"],\"files\":{" + files + "}}");
+        demaster::GameFiles loaded;
+        loaded.Load(path.wstring(), &game_folder::Quiet);
+        Require(loaded.ManifestFiles() == textures.size(), std::string("the test's own game was not read: ") + folder);
+        return loaded;
     };
-    uint32_t width = 0, height = 0;
-    {
-        const auto png = folder("png") / "a.png";
-        WritePng(png, 4, 4);
-        Require(demaster::PngSize(png, width, height) && width == 4 && height == 4, "a 4x4 PNG header was not read");
-        WriteFile(root / "png" / "b.png");
-        Require(!demaster::PngSize(root / "png" / "b.png", width, height), "a file that is no PNG was read as one");
-    }
-    {
-        const auto lc4 = folder("lc4");
-        WriteFile(lc4 / "mag005_0.dds");
-        WritePng(lc4 / "mag005_0.png", 4, 4);
-        WritePng(lc4 / "mag005_1.png", 4, 4);
-        Require(demaster::DetectContent(lc4) == ContentProfile::LunarCry4, "Lunar Cry 4 MAG packing was not recognized");
-    }
-    {
-        const auto ultimecia = folder("ultimecia");
-        WriteFile(ultimecia / "c0m121_2.dds");
-        WritePng(ultimecia / "c0m121_2.png", 4, 4);
-        Require(demaster::DetectContent(ultimecia) == ContentProfile::LunarCry4, "Lunar Cry 4 Ultimecia packing was not recognized");
-    }
-    {
-        const auto standard = folder("standard");
-        WritePng(standard / "mag005_0.png", 512, 256);
-        WritePng(standard / "mag005_1.png", 512, 256);
-        WriteFile(standard / "c0m095_0.dds");
-        Require(demaster::DetectContent(standard) == ContentProfile::Standard, "standard content was taken for Lunar Cry 4");
-    }
-    {
-        const auto realArt = folder("real-art");
-        WriteFile(realArt / "mag005_0.dds");
-        WritePng(realArt / "mag005_0.png", 512, 256);
-        Require(demaster::DetectContent(realArt) == ContentProfile::Standard, "a .dds beside real art was taken for Lunar Cry 4");
-    }
-    {
-        const auto odd = folder("odd");
-        WriteFile(odd / "mag005_1.dds");
-        WritePng(odd / "mag005_1.png", 4, 4);
-        Require(demaster::DetectContent(odd) == ContentProfile::Standard, "an odd chunk's .dds was taken for Lunar Cry 4 packing");
-    }
-    Require(demaster::DetectContent(root / "missing") == ContentProfile::Standard, "a missing folder was not standard content");
-    const auto lc4 = root / "lc4";
-    Require(demaster::ChooseContent(0, lc4) == ContentProfile::Standard && demaster::ChooseContent(1, root / "standard") == ContentProfile::LunarCry4 &&
-            demaster::ChooseContent(-1, lc4) == ContentProfile::LunarCry4 && demaster::ChooseContent(7, root / "standard") == ContentProfile::Standard,
+    const auto lc4 = game("lc4", {{"mag005_0.dds"}, {"mag005_0.png", 4, 4}, {"mag005_1.png", 4, 4}});
+    Require(demaster::DetectContent(lc4) == ContentProfile::LunarCry4, "Lunar Cry 4 MAG packing was not recognized");
+    Require(demaster::DetectContent(game("ultimecia", {{"c0m121_2.dds"}, {"c0m121_2.png", 4, 4}})) == ContentProfile::LunarCry4,
+            "Lunar Cry 4 Ultimecia packing was not recognized");
+    const auto standard = game("standard", {{"mag005_0.png", 512, 256}, {"mag005_1.png", 512, 256}, {"c0m095_0.dds"}});
+    Require(demaster::DetectContent(standard) == ContentProfile::Standard, "standard content was taken for Lunar Cry 4");
+    Require(demaster::DetectContent(game("real-art", {{"mag005_0.dds"}, {"mag005_0.png", 512, 256}})) == ContentProfile::Standard,
+            "a .dds beside real art was taken for Lunar Cry 4");
+    Require(demaster::DetectContent(game("odd", {{"mag005_1.dds"}, {"mag005_1.png", 4, 4}})) == ContentProfile::Standard,
+            "an odd chunk's .dds was taken for Lunar Cry 4 packing");
+    Require(demaster::DetectContent(demaster::GameFiles()) == ContentProfile::Standard, "a game without those textures was not standard content");
+    Require(demaster::ChooseContent(0, lc4) == ContentProfile::Standard && demaster::ChooseContent(1, standard) == ContentProfile::LunarCry4 &&
+            demaster::ChooseContent(-1, lc4) == ContentProfile::LunarCry4 && demaster::ChooseContent(7, standard) == ContentProfile::Standard,
             "CONTENT_PROFILE 0, 1 or the files' choice was not honoured");
 }
 
@@ -144,30 +127,37 @@ void Profiles(const std::filesystem::path& root) {
 // The battle character atlas is sized from the first texture's header alone (image_header.h): a PNG's IHDR, a DDS
 // header's height then width; a missing file or a cut one gives zero. The monster and GF atlases keep their side.
 // ============================================================
+ImageHeaderSize HeaderOf(const std::filesystem::path& file) {
+    unsigned char header[IMAGE_HEADER_BYTES]{};
+    std::ifstream in(file, std::ios::binary);
+    in.read(reinterpret_cast<char*>(header), sizeof header);
+    return ImageHeader(header, size_t(in.gcount()));
+}
 void ImageHeaders(const std::filesystem::path& root) {
     std::filesystem::create_directories(root);
     WritePng(root / "wide.png", 1536, 576);
-    const auto png = ReadImageHeaderSize((root / "wide.png").string().c_str());
+    const auto png = HeaderOf(root / "wide.png");
     Require(png.width == 1536 && png.height == 576, "a PNG's size was not read from its IHDR");
     {
         uint32_t header[5]{0x20534444, 124, 0x1007, 512, 1024};   // "DDS ", dwSize, dwFlags, dwHeight, dwWidth
         std::ofstream(root / "wide.dds", std::ios::binary).write(reinterpret_cast<const char*>(header), sizeof header);
     }
-    const auto dds = ReadImageHeaderSize((root / "wide.dds").string().c_str());
+    const auto dds = HeaderOf(root / "wide.dds");
     Require(dds.width == 1024 && dds.height == 512 && dds.dds && !png.dds, "a DDS's size was not read as height then width");
     // The battle atlases keep the side they were always sized from: a PNG's width, a DDS's height (the upstream reader
     // took dwHeight for the width); and lastGetImageResolution's view of a DDS keeps both sides as it saw them.
     Require(AtlasSide(png) == 1536 && AtlasSide(dds) == 512 && AtlasSize(dds).width == 512 && AtlasSize(dds).height == 1024,
             "the side a battle atlas is sized from changed for a PNG or a DDS");
     WriteFile(root / "short.dds");   // "DDS " alone
-    const auto none = ReadImageHeaderSize((root / "missing.png").string().c_str());
-    const auto shortOne = ReadImageHeaderSize((root / "short.dds").string().c_str());
+    const auto none = HeaderOf(root / "missing.png");
+    const auto shortOne = HeaderOf(root / "short.dds");
     Require(!none.width && !none.height && !shortOne.width && !shortOne.height, "a missing or cut file gave a size");
 }
 
 // ============================================================
 // A texture file is read whole in one read (file_read.h): every byte as on disk, larger than one read of the old
-// stream's buffer; a missing or empty file gives nothing (LoadImageFromFile then returns no image, as before).
+// stream's buffer; a missing or empty file gives nothing (LoadImageFromFile then returns no image, as before). A piece of
+// one, as an entry of an archive is, comes whole or not at all.
 // ============================================================
 void WholeFiles(const std::filesystem::path& root) {
     std::filesystem::create_directories(root);
@@ -177,11 +167,19 @@ void WholeFiles(const std::filesystem::path& root) {
     std::ofstream(root / "empty.dds", std::ios::binary).close();
     std::unique_ptr<char[]> bytes;
     size_t size = 0;
-    Require(ReadWholeFile((root / "big.dds").string().c_str(), bytes, size) && size == written.size() &&
+    Require(ReadFileRange((root / "big.dds").c_str(), 0, wholeFile, bytes, size) && size == written.size() &&
                 std::memcmp(bytes.get(), written.data(), size) == 0,
             "a file was not read whole with its bytes");
-    Require(!ReadWholeFile((root / "missing.dds").string().c_str(), bytes, size) && !bytes && !size, "a missing file gave bytes");
-    Require(!ReadWholeFile((root / "empty.dds").string().c_str(), bytes, size) && !bytes && !size, "an empty file gave bytes");
+    Require(!ReadFileRange((root / "missing.dds").c_str(), 0, wholeFile, bytes, size) && !bytes && !size, "a missing file gave bytes");
+    Require(!ReadFileRange((root / "empty.dds").c_str(), 0, wholeFile, bytes, size) && !bytes && !size, "an empty file gave bytes");
+    Require(ReadFileRange((root / "big.dds").c_str(), 1000003, 77777, bytes, size) && size == 77777 &&
+                std::memcmp(bytes.get(), written.data() + 1000003, size) == 0,
+            "a piece of a file was not read with its bytes");
+    Require(!ReadFileRange((root / "big.dds").c_str(), written.size() - 10, 11, bytes, size) && !bytes && !size,
+            "a piece past the end of the file gave bytes");
+    uint64_t length = 0;
+    Require(FileSize((root / "big.dds").c_str(), length) && length == written.size() && !FileSize(root.c_str(), length),
+            "a file's size was not told, or a folder gave one");
 }
 }
 

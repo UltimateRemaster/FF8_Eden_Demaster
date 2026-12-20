@@ -12,31 +12,17 @@
 // the two behaviours it was made for: an even chunk's .dds beside a 4x4 .png of
 // the same name is Lunar Cry 4 or later.
 //
-// Pure logic, no GL and no game state: tests/demaster_logic_tests.cpp.
+// No GL and no game state: tests/demaster_logic_tests.cpp.
 // ============================================================
 #include <cctype>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <string>
-#include <system_error>
+
+#include "game_files.h"
+#include "image_header.h"
 
 namespace demaster {
 enum class ContentProfile : int { Standard = 0, LunarCry4 = 1 };
-
-// The width and height in a PNG's IHDR; false when the file cannot be read or is no PNG.
-inline bool PngSize(const std::filesystem::path& file, uint32_t& width, uint32_t& height) {
-    std::ifstream in(file, std::ios::binary);
-    unsigned char header[24]{};
-    if (!in.read(reinterpret_cast<char*>(header), sizeof header)) return false;
-    static constexpr unsigned char signature[8]{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
-    for (int at = 0; at < 8; ++at)
-        if (header[at] != signature[at]) return false;
-    if (header[12] != 'I' || header[13] != 'H' || header[14] != 'D' || header[15] != 'R') return false;
-    width = uint32_t(header[16]) << 24 | uint32_t(header[17]) << 16 | uint32_t(header[18]) << 8 | header[19];
-    height = uint32_t(header[20]) << 24 | uint32_t(header[21]) << 16 | uint32_t(header[22]) << 8 | header[23];
-    return true;
-}
 
 // The chunk of a packed file name: "magNNN_K.dds" or "c0m121_K.dds", "c0m122_K.dds", "c0m126_K.dds", in any case.
 // -1 for any other name.
@@ -56,28 +42,30 @@ inline int PackedChunk(const std::string& name) {
     return chunk;
 }
 
-// Lunar Cry 4 or later: some even chunk's .dds stands beside a 4x4 .png of the same name in `hdNew`
-// (DEMASTER_EXP\textures\battle.fs\hd_new). Anything else, a missing folder included, is standard content.
-inline ContentProfile DetectContent(const std::filesystem::path& hdNew) {
-    std::error_code error;
-    std::filesystem::directory_iterator entry(hdNew, error);
-    for (const std::filesystem::directory_iterator end; !error && entry != end; entry.increment(error)) {
-        const auto& path = entry->path();
-        const int chunk = PackedChunk(path.filename().string());
-        if (chunk < 0 || chunk % 2) continue;
-        auto placeholder = path;
-        placeholder.replace_extension(".png");
-        uint32_t width = 0, height = 0;
-        if (PngSize(placeholder, width, height) && width == 4 && height == 4) return ContentProfile::LunarCry4;
-    }
-    return ContentProfile::Standard;
+// Where the battle textures are.
+inline constexpr const char* BATTLE_TEXTURES = "textures\\battle.fs\\hd_new";
+
+// Lunar Cry 4 or later: some even chunk's .dds stands beside a 4x4 .png of the same name among the battle textures.
+// Anything else, none at all included, is standard content.
+inline ContentProfile DetectContent(const GameFiles& files) {
+    ContentProfile profile = ContentProfile::Standard;
+    files.List(BATTLE_TEXTURES, [&](const char* const name) {
+        std::string file(name);
+        const int chunk = PackedChunk(file.substr(file.rfind('\\') + 1));
+        if (profile == ContentProfile::LunarCry4 || chunk < 0 || chunk % 2) return;
+        file.replace(file.size() - 4, 4, ".png");
+        unsigned char header[IMAGE_HEADER_BYTES]{};
+        const ImageHeaderSize size = ImageHeader(header, files.ReadStart(file, header, sizeof(header)));
+        if (!size.dds && size.width == 4 && size.height == 4) profile = ContentProfile::LunarCry4;
+    });
+    return profile;
 }
 
 // The profile in use: `configured` 0 or 1 is the user's choice in demaster.conf (CONTENT_PROFILE); any other value
 // (the default, -1) lets the files decide.
-inline ContentProfile ChooseContent(int configured, const std::filesystem::path& hdNew) {
+inline ContentProfile ChooseContent(int configured, const GameFiles& files) {
     if (configured == 0) return ContentProfile::Standard;
     if (configured == 1) return ContentProfile::LunarCry4;
-    return DetectContent(hdNew);
+    return DetectContent(files);
 }
 }

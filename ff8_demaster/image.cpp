@@ -1,12 +1,9 @@
 ﻿#include "image.h"
 
-#include <filesystem>
-#include <fstream>
 #include "debug.h"
 #include <bimg/bimg.h>
 
 #include "coreHeader.h"
-#include "file_read.h"
 #include "opengl.h"
 #include "upload_levels.h"
 
@@ -18,10 +15,10 @@ SafeBimg LoadImageFromFile(const char* const filename)
 	char msg[1024]{0};
 	OutputDebug("%s - Opening File: %s\n", __func__, filename);
 	
-	// The whole file in one read (file_read.h): the stream's refills cost three times the read of a DDS in the cache.
+	// The whole file in one read (file_read.h): a stream's refills cost three times the read of a DDS in the cache.
 	std::unique_ptr<char[]> buffer;
 	size_t filesize = 0;
-	if (!ReadWholeFile(filename, buffer, filesize))
+	if (!demaster::gameFiles.Read(filename, buffer, filesize))
 		return SafeBimgInit();
 
 	// REQUIRED BY BIMG FILE DECODING
@@ -49,7 +46,7 @@ SafeBimg CreateImageRgba8(const uint32_t width, const uint32_t height, const voi
 		static_cast<uint16_t>(height), 0, 1, false, false, rgba8));
 }
 
-//appends DDS checks if file exists and then checks for PNG. returns false if atleast one exists. true on failure.
+//the name of a game file: appends DDS checks if file exists and then checks for PNG. returns false if atleast one exists. true on failure.
 bool DDSorPNG(char* buffer, const size_t inSize, const char* fmt, ...)
 {
 	const size_t size = inSize - 4U; //for extension
@@ -58,13 +55,13 @@ bool DDSorPNG(char* buffer, const size_t inSize, const char* fmt, ...)
 	int argLength = vsnprintf(buffer, size, fmt, args);
 	strcat(buffer, ".dds");
 	va_end(args);
-	if (!std::filesystem::exists(buffer))
+	if (!demaster::gameFiles.Exists(buffer))
 	{
 		va_start(args, fmt);
 		vsnprintf(buffer, size, fmt, args);
 		strcat(buffer, ".png");
 		va_end(args);
-		return !std::filesystem::exists(buffer); //if it exist, then it should return false on success, right?
+		return !demaster::gameFiles.Exists(buffer); //if it exist, then it should return false on success, right?
 	}
 	return false;
 }
@@ -126,18 +123,9 @@ void RenderCompressedTexture(const bimg::ImageContainer* img, const TextureForma
 		});
 }
 
-void LoadAndRenderTexture(const char* const filename, const bool bAppendPath)
+void LoadAndRenderTexture(const char* const filename)
 {
-	std::string localPath;
-	if (bAppendPath)
-	{
-		localPath = DIRECT_IO_EXPORT_DIR;
-		localPath.append(filename);
-	}
-	else
-		localPath = filename;
-
-	const SafeBimg img = LoadImageFromFile(localPath.c_str());
+	const SafeBimg img = LoadImageFromFile(filename);
 	RenderTexture(img.get());
 }
 

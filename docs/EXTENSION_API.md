@@ -14,7 +14,7 @@ four places, all about battle textures:
 
 This build runs either code, chosen once at start from the installed files (`content_profile.h`): an even chunk's `.dds`
 (`magNNN_K.dds`, `c0m121|122|126_K.dds`) beside a 4×4 `.png` of the same name in
-`DEMASTER_EXP\textures\battle.fs\hd_new` is Lunar Cry 4 content or later; anything else is standard content.
+`textures\battle.fs\hd_new` is Lunar Cry 4 content or later; anything else is standard content.
 `CONTENT_PROFILE` in `demaster.conf` overrides it: `-1` (default) lets the files decide, `0` standard, `1` Lunar Cry 4.
 
 ## Fixes of upstream defects
@@ -24,6 +24,10 @@ This build runs either code, chosen once at start from the installed files (`con
   made full-size levels of the uncompressed ones.
 - **Texture hashing** (`texture.cpp`): only level-0 uploads are hashed (the engine sends only level 0; further levels
   are the Demaster's own mip chains); the compressed replacement no longer issues a `glTexImage2D` with level -1.
+- **Mods' files** (`engine_file_open.h`, `iopatch.cpp`): a mod's file opened by `DIRECT_IO` carries its own start and size
+  in the engine's file object. The upstream rewrote the engine's seek routine at every open instead, by the kind of the
+  file opened last: a loose file and an archive entry open at the same time were read at each other's places. The four
+  places are compared with the engine's bytes first; `DIRECT_IO` stays off when one differs.
 
 ## Left out
 
@@ -52,7 +56,17 @@ those bytes, or -1. A World image is decoded once (`LoadImageIntoWorldStruct`, `
 read after that (`RenderTexture`), so the same bytes stay at the same place until the process ends: an addon that keeps
 what it made of an upload can reuse it for the next upload of the same range without reading the pixels again.
 
+Appended on 19/12/2026, with the mods manifest (`MODS_MANIFEST.md`): every file the Demaster hands out or takes
+(`engineFile`, `replacement`, the World texture observer, `loadImageFromFile`) goes by the game's name for it, with no
+folder in front, and two queries answer where it is:
+- `findGameFile(name, file)`: the file of a mod, or the place inside `main.zzz` or `other.zzz` (path, start, size);
+- `listGameFiles(folder, each, context)`: the names right inside a folder, mods and archives together;
+- `manifestFileCount`: how many files the manifest gives.
+Any thread may ask: the lists are read before the game starts and never change.
+
 ## Tests and build
 
-- `tools\run_tests.cmd`: the pure logic (mip level sizes, packed chunk names, content profiles), x86, no GL.
+- `tools\run_tests.cmd`: the pure logic (mip level sizes, packed chunk names, content profiles, the mods manifest and the
+  game's files by name), x86, no GL; and the file
+  open bridges in the routines of the game's own DLLs, when they are found (`GAME_DIR`), without starting the game.
 - `tools\build_dll.cmd`: Debug|Win32 into `.build\eden\out`.

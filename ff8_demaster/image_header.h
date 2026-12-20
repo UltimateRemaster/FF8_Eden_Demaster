@@ -1,6 +1,6 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
-#include <cstdio>
 
 // ============================================================
 // AN IMAGE FILE'S SIZE FROM ITS HEADER ALONE
@@ -9,7 +9,7 @@
 //  - PNG: the signature (8 bytes), the IHDR chunk's length and type (8 bytes), then width and height, big-endian;
 //  - DDS: "DDS " (4 bytes), then the header: dwSize (124), dwFlags, dwHeight, dwWidth, little-endian.
 // Nothing global is written (GetImageResolutionFast keeps its result in lastGetImageResolution, which the Shiva atlas
-// size reads). Zero width and height: the file is missing or neither format.
+// size reads). Zero width and height: too few bytes, or neither format.
 // ============================================================
 struct ImageHeaderSize {
     uint32_t width = 0, height = 0;
@@ -35,13 +35,12 @@ inline ImageHeaderSize AtlasSize(const ImageHeaderSize& size) {
 }
 inline uint32_t AtlasSide(const ImageHeaderSize& size) { return AtlasSize(size).width; }
 
-inline ImageHeaderSize ReadImageHeaderSize(const char* path) {
+// What is enough of a file's start for either format.
+inline constexpr size_t IMAGE_HEADER_BYTES = 24;
+
+// `read`: how many of the file's first bytes there are, up to IMAGE_HEADER_BYTES.
+inline ImageHeaderSize ImageHeader(const unsigned char* bytes, const size_t read) {
     ImageHeaderSize size;
-    FILE* file = nullptr;
-    if (fopen_s(&file, path, "rb") != 0 || !file) return size;
-    unsigned char bytes[24]{};
-    const size_t read = fread(bytes, 1, sizeof(bytes), file);
-    fclose(file);
     const auto big = [&](size_t at) {
         return (uint32_t(bytes[at]) << 24) | (uint32_t(bytes[at + 1]) << 16) | (uint32_t(bytes[at + 2]) << 8) | bytes[at + 3];
     };

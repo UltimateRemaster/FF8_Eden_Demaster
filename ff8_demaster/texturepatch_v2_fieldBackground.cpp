@@ -92,7 +92,6 @@ static int lastFieldnameSubstrPos = -1;
 /// <returns>char* that points to texture of DDS or PNG</returns>
 char* GetFieldBackgroundReplacementTextureName()
 {
-	//directIO_fopenReroute: DEMASTER_EXP\textures\DEMASTER_EXP\textures\field_bg\bv\bvtr_1\bvtr_1_0_2.png, file not found
 	char n[256]{ 0 };
 	static char n2[256]{ 0 };
 	static char localn[256]{ 0 }; //Maki: static so when assigned to lastFieldName it doesn't get fucked out
@@ -112,10 +111,10 @@ char* GetFieldBackgroundReplacementTextureName()
 	sprintf(localn2, "%s%u_%u", n, fieldBackgroundRequestedTPage - 16, palette);
 
 
-	DDSorPNG(localn, 256, "%stextures\\%s%u_%u", DIRECT_IO_EXPORT_DIR, n, fieldBackgroundRequestedTPage - 16, palette);
-	DDSorPNG(localn2, 256, "%stextures\\%s%u", DIRECT_IO_EXPORT_DIR, n, fieldBackgroundRequestedTPage - 16, palette);
+	DDSorPNG(localn, 256, "textures\\%s%u_%u", n, fieldBackgroundRequestedTPage - 16, palette);
+	DDSorPNG(localn2, 256, "textures\\%s%u", n, fieldBackgroundRequestedTPage - 16, palette);
 
-	if (GetFileAttributesA(localn) == INVALID_FILE_ATTRIBUTES)
+	if (!demaster::gameFiles.Exists(localn))
 	{
 
 		OutputDebug("%s: %s, %s\n", __func__, localn, "palette not found");
@@ -130,7 +129,7 @@ char* GetFieldBackgroundReplacementTextureName()
 
 
 	if (lastFieldnameSubstrPos == -1)
-		lastFieldnameSubstrPos = strlen(DIRECT_IO_EXPORT_DIR) + strlen("textures\\");
+		lastFieldnameSubstrPos = strlen("textures\\");
 	//Maki: below are various after-fixes because we tried to do DDS but this one needs special treatment for GL segment- pretty easy
 	lastFieldName[strlen(lastFieldName) - 4] = '\0'; //Maki: This is to throw out the extension- yes, we need to do that so far
 	lastFieldName = lastFieldName + lastFieldnameSubstrPos;
@@ -223,13 +222,13 @@ void FbgGl()
 		int palette = GetPalette();
 
 		char localn[256]{0};
-		if (DDSorPNG(localn, 256, "%stextures\\%s%u_%u", DIRECT_IO_EXPORT_DIR, GetFieldBackgroundReplacementTextureName(), tPage - 16, palette))
+		if (DDSorPNG(localn, 256, "textures\\%s%u_%u", GetFieldBackgroundReplacementTextureName(), tPage - 16, palette))
 		{
 			SafeBimg texture = LoadImageFromFile(localn);
 			if (texture)
 				RenderTexture(texture.get());
 		}
-		else if (DDSorPNG(localn, 256, "%stextures\\%s%s%u", DIRECT_IO_EXPORT_DIR, GetFieldBackgroundReplacementTextureName(), tPage - 16))
+		else if (DDSorPNG(localn, 256, "textures\\%s%s%u", GetFieldBackgroundReplacementTextureName(), tPage - 16))
 		{
 			const SafeBimg texture = LoadImageFromFile(localn);
 			if (texture)
@@ -259,9 +258,9 @@ DWORD GetFieldBackgroundReplacementExist()
 	}
 
 
-	DDSorPNG(localn, s, "%stextures\\%s0", DIRECT_IO_EXPORT_DIR, n);
+	DDSorPNG(localn, s, "textures\\%s0", n);
 
-	if (GetFileAttributesA(localn) == INVALID_FILE_ATTRIBUTES)
+	if (!demaster::gameFiles.Exists(localn))
 	{
 		OutputDebug("%s:%d: %s, %s\n", __func__, __LINE__, localn, "not found");
 		return 0;

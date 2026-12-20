@@ -25,7 +25,7 @@ typedef void* (__cdecl* DemasterReplacementUpload)(uint64_t key, const void* ima
 // OPENGL32 entry, with the arguments it sent.
 typedef void (__cdecl* DemasterUploadObserver)(uint32_t target, int32_t level, int32_t internalFormat, int32_t width,
     int32_t height, int32_t border, uint32_t format, uint32_t type, const void* pixels);
-// Told with the file name after every LoadImageIntoWorldStruct that returns true for a slot below 35.
+// Told with the file's name after every LoadImageIntoWorldStruct that returns true for a slot below 35.
 typedef void (__cdecl* DemasterWorldTextureObserver)(const char* file);
 // What the Demaster made of a texture it saw sent (setTextureIdentityObserver): told after every level-0
 // glTexImage2D of GL_TEXTURE_2D its hook sees (texture.cpp, HookGlTexImage2D) and after every battle stage page it
@@ -45,10 +45,22 @@ struct DemasterTextureIdentity {
     uint32_t textureType;               // the texture type the Demaster read last from the engine's texture header
     uint32_t page;                      // kind 3: the stage page; 0 otherwise
     uint64_t hashHigh, hashLow;         // kinds 1, 2: XXH128 of the engine's level 0 (seed 0x85EBCA77); 0 otherwise
-    const char* replacement;            // kinds 2, 3: the file sent in its place; null otherwise
-    const char* engineFile;             // the file the engine opened last, as the Demaster keeps it; null when none
+    const char* replacement;            // kinds 2, 3: the name of the file sent in its place; null otherwise
+    const char* engineFile;             // the name of the file the engine opened last; null when none
 };
 typedef void (__cdecl* DemasterTextureIdentityObserver)(const DemasterTextureIdentity* identity);
+// Where the bytes of a file of the game are (findGameFile): the whole of `path`, or `bytes` of it from `offset` when it
+// is an archive of the game.
+struct DemasterGameFile {
+    uint32_t size;                      // sizeof(DemasterGameFile), set by the caller
+    uint32_t archive;                   // 1: inside an archive; 0: a file of a mod
+    uint32_t original;                  // 1: an archive has a file of this name, whichever one answers (the engine goes by
+                                        // its archives alone when it asks whether a file exists, FFVIII_EFIGS.dll+0x36710)
+    uint32_t reserved;                  // 0
+    uint64_t offset, bytes;
+    wchar_t path[1024];                 // absolute
+};
+typedef void (__cdecl* DemasterGameFileName)(const char* name, void* context);
 
 struct DemasterExtensionV1 {
     uint32_t size;                    // sizeof(DemasterExtensionV1) of the build that filled it
@@ -57,7 +69,8 @@ struct DemasterExtensionV1 {
     uint32_t reserved;                // 0
 
     // ---- images ----
-    // SafeBimg __cdecl LoadImageFromFile(const char* file): returned through hidden storage {deleter, image}.
+    // SafeBimg __cdecl LoadImageFromFile(const char* name): returned through hidden storage {deleter, image}. The name
+    // is a game file's (findGameFile), not a path.
     void* loadImageFromFile;
     // SafeBimg __cdecl CreateImageRgba8(uint32_t width, uint32_t height, const void* rgba8): an RGBA8 image (bimg
     // format 59) in the Demaster's own bimg allocator, freed by the owner's deleter; returned like loadImageFromFile.
@@ -65,7 +78,7 @@ struct DemasterExtensionV1 {
     // XXH128_hash_t* __cdecl TextureHash(XXH128_hash_t* out, const void* data, size_t bytes, uint64_t seed): the only
     // hash the texture hashing calls (seed 0x85EBCA77), a function of its own in every build.
     void* textureHash;
-    // The Demaster's import slot of KERNEL32!GetFileAttributesExW (its file existence checks).
+    // The Demaster's import slot of KERNEL32!GetFileAttributesExW (whether a mod's file is there, asked once a file).
     void** fileAttributesSlot;
     // The slot that holds the MinHook trampoline of OPENGL32!glTexImage2D, and the entry of the Demaster's own
     // glTexImage2D hook.
@@ -102,5 +115,18 @@ struct DemasterExtensionV1 {
     // decoded once (texturepatch_v2_world.cpp, LoadImageIntoWorldStruct) and only read after that (RenderTexture): the
     // same bytes stay at the same place until the process ends. Ask on the thread that sends the textures.
     int32_t(__cdecl* worldImageSlot)(const void* pixels, uint32_t bytes);
+
+    // ---- the game's files, with the mods of mods\mods_manifest.json in place (docs/MODS_MANIFEST.md) ----
+    // A file goes by the game's name for it ("textures\\battle.fs\\hd_new\\c0m001_0.png"), in any case and with either
+    // slash: every name the Demaster hands out and takes is one of these. The lists are read once, before the game starts,
+    // and never change: any thread may ask.
+    // 1 and `file` filled when a mod or an archive of the game has it; 0 otherwise.
+    int32_t(__cdecl* findGameFile)(const char* name, DemasterGameFile* file);
+    // Calls `each` (null: only counts) with the name, in lower case, of every file right inside a folder
+    // ("textures\\cards"), in order; how many there are. Nothing is looked for on disk: findGameFile tells whether a
+    // mod's file is there.
+    uint32_t(__cdecl* listGameFiles)(const char* folder, DemasterGameFileName each, void* context);
+    // How many files the manifest gives; 0 also without a manifest or with one that was refused (the log says which).
+    uint32_t manifestFileCount;
 };
 }
