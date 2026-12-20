@@ -3,12 +3,10 @@
 #include <GL/GL.h>
 #include "minhook/include/MinHook.h"
 #include <chrono>
-#include <filesystem>
 #include "texture.h"
 #include "config.h"
 #include "opengl.h"
 #include "hext.h"
-#include "zzz.h"
 #include "opengl.h"
 #include "content_profile.h"
 
@@ -200,34 +198,14 @@ void __cdecl MoreDebugLog(DWORD* a1, const char* pFormat, ...)
 	va_end(args);
 }
 
-void ZzzUnpack()
+// The folder the game runs in, where its archives and the mods are.
+static std::wstring GameFolder()
 {
-	bool shouldUnpack = true;
-	std::string en_exe_dat_path = std::string(DIRECT_IO_EXPORT_DIR) + "\\ff8_en.exe.dat";
-	std::string en_lock_file = std::string(DIRECT_IO_EXPORT_DIR) + "\\unpacked.lock";
-	if(!std::filesystem::exists(DIRECT_IO_EXPORT_DIR))
-	{
-		shouldUnpack = true;
-		std::filesystem::create_directory(DIRECT_IO_EXPORT_DIR);
-	}
-	else
-	{
-		if (std::filesystem::exists(en_exe_dat_path) && std::filesystem::exists(en_lock_file))
-			shouldUnpack = false;
-	}
-	if (!std::filesystem::exists(zzz::zzzMain) || !std::filesystem::exists(zzz::zzzOther))
-	{
-		OutputDebug("main.zzz and/or other.zzz not found. Aborting unpack...\n");
-		shouldUnpack = false;
-	}
-	if (!shouldUnpack)
-		return;
-	
-	zzz::UnpackZzz(zzz::zzzMain, DIRECT_IO_EXPORT_DIR);
-	zzz::UnpackZzz(zzz::zzzOther, DIRECT_IO_EXPORT_DIR);
-	
-	std::ofstream lockFile(en_lock_file);
-    lockFile.close();
+	std::wstring folder(GetCurrentDirectoryW(0, nullptr), L'\0');
+	folder.resize(GetCurrentDirectoryW(static_cast<DWORD>(folder.size()), folder.data()));
+	while (!folder.empty() && folder.back() == L'\\')
+		folder.pop_back();
+	return folder;
 }
 
 BOOL WINAPI DllMain(
@@ -255,13 +233,12 @@ BOOL WINAPI DllMain(
 
 	serverInst.WriteLog(std::string("Server initialized"));
 	
-	if (AUTOUNPACK)
-		ZzzUnpack();
+	if (DIRECT_IO)
+		demaster::gameFiles.Load(GameFolder(), OutputDebug);
 
 	// Which content the battle hooks and the sub-image replacement serve: Lunar Cry 4 or later, or the standard
 	// Demaster's (content_profile.h). Read once, before any hook can run.
-	LUNARCRY4_CONTENT = demaster::ChooseContent(CONTENT_PROFILE,
-		std::filesystem::path(DIRECT_IO_EXPORT_DIR) / "textures" / "battle.fs" / "hd_new") == demaster::ContentProfile::LunarCry4;
+	LUNARCRY4_CONTENT = demaster::ChooseContent(CONTENT_PROFILE, demaster::gameFiles) == demaster::ContentProfile::LunarCry4;
 	CONTENT_DECIDED = 1;
 	OutputDebug("Content profile: %s (CONTENT_PROFILE=%d)\n", LUNARCRY4_CONTENT ? "Lunar Cry 4 or later" : "standard", CONTENT_PROFILE);
 

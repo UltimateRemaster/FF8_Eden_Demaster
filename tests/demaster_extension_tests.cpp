@@ -64,7 +64,8 @@ int main(int count, char** arguments) {
                 reinterpret_cast<const void*>(extension->setUploadObserver),
                 reinterpret_cast<const void*>(extension->subImageDropped), extension->imageGetRawData, extension->textureFormatTable,
                 reinterpret_cast<const void*>(extension->setTextureIdentityObserver),
-                reinterpret_cast<const void*>(extension->worldImageSlot)};
+                reinterpret_cast<const void*>(extension->worldImageSlot),
+                reinterpret_cast<const void*>(extension->findGameFile), reinterpret_cast<const void*>(extension->listGameFiles)};
             for (size_t index = 0; index < sizeof addresses / sizeof addresses[0]; ++index)
                 Require(addresses[index] && inside(addresses[index]), "field " + std::to_string(index) + " is not an address of the DLL");
             // Imports are not resolved in this mapping: the slot still holds its hint/name entry.
@@ -100,7 +101,7 @@ int main(int count, char** arguments) {
                 extension->setTextureIdentityObserver([](const DemasterTextureIdentity*) {});
                 extension->setTextureIdentityObserver(nullptr);
             }
-            // The world image slot: the last field of this layout. No world image is loaded in this mapping: every
+            // The world image slot. No world image is loaded in this mapping: every
             // range is outside them, and so are an empty range and a range that wraps.
             Require(extension->size >= offsetof(DemasterExtensionV1, worldImageSlot) + sizeof(void*),
                     "the build has no world image slot query");
@@ -112,6 +113,18 @@ int main(int count, char** arguments) {
                 Require(extension->worldImageSlot(reinterpret_cast<const void*>(uintptr_t(0xFFFFFFF0)), 64) == -1,
                         "a range that wraps has a slot");
             }
+            // The game's files: the last fields of this layout. Nothing is loaded in this mapping: no name, no folder.
+            Require(extension->size >= offsetof(DemasterExtensionV1, manifestFileCount) + sizeof(uint32_t), "the build has no game files");
+            static_assert(sizeof(DemasterGameFile) == 2080, "the place of a game file is 2080 bytes");
+            static DemasterGameFile file{};
+            file.size = sizeof(file);
+            if (extension->findGameFile && extension->listGameFiles) {
+                Require(!extension->findGameFile("data\\field.fs", &file) && !extension->findGameFile(nullptr, &file) &&
+                            !extension->findGameFile("data\\field.fs", nullptr),
+                        "a file was found before any list was read");
+                Require(!extension->listGameFiles(nullptr, nullptr, nullptr), "no folder had files");
+            }
+            Require(!extension->manifestFileCount, "a manifest was read without DllMain");
             Require(get() == extension, "a second call returned another structure");
         }
     }

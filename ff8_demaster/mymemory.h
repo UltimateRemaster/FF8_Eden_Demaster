@@ -15,7 +15,7 @@ enum ADDRESS_NAME
    BGFILENAME1, BGFILENAME2, CHECKTEXREPAVAIL, _ASM_FIELDBGRETADDR3, DISABLETPAGELIMIT, _ASM_FIELDBGRETADDR2, DS_FREE, DS_TEXIMG,
    _BSPBACKADD1, _BSPBACKADD2, BATTLEJMPPATCH1, BATTLEJMPPATCH2, BTLMON0, BTLMON1, BTLMON2, BTLMON3, BTLMON4, BTLMON5, BTLMON6, BHP, BHP_ATLAS,
    _BHPBACKADD1, _BHPBACKADD2, _BHPBACKADD3, NEWGLTEX_CHARA, BCPBACKADD1, BCPBACKADD2, BCPBACKADD3, CLTBACKADD1, CLTBACKADD2, UPLOADVRAM, IOFUNC1,
-   IOFUNC2, IOFUNC3, IOFUNC4, IOFUNC5, IOFUNC6, FILTERPATCH1, FILTERPATCH2, FILTERPATCH3, FILTERPATCH4, WINDOWTITLE, NULLSUB_DEBUG,
+   IOFUNC2, IOFUNC3, IOFUNC6, FILTERPATCH1, FILTERPATCH2, FILTERPATCH3, FILTERPATCH4, WINDOWTITLE, NULLSUB_DEBUG,
 BGRESPATCH1, GLFWINIT, GLFWWINDOWHINT, CHANGEMODE, STEAMADDR, FIELD_CHAR_BLINK, SUB_116059B0, LOAD_BATTLE_EXT, SKIP_SLASHSCREEN,
 	/*SUB_BATTLESWIRL_SLEEP*/MORE_DEBUG_LOG
 };
@@ -81,8 +81,6 @@ const std::map<ADDRESS_NAME, std::vector<unsigned int>> PATCHADDRESS =
 	{ IOFUNC1              , std::vector<unsigned int>{ 0x15D41EB , 0x364CC   , 0x364cc ,0x364CC,} },
 	{ IOFUNC2              , std::vector<unsigned int>{ 0x15D4797 , 0x36B37   , 0x36B37   ,0x36B37,} },
 	{ IOFUNC3              , std::vector<unsigned int>{ 0x15D47D8 , 0x36B78   , 0x36b78   ,0x36b78,} },
-	{ IOFUNC4              , std::vector<unsigned int>{ 0x15D4947 , 0x36D37   , 0x36d37   ,0x36d37,} },
-	{ IOFUNC5              , std::vector<unsigned int>{ 0x15D42B7 , 0x365F8   , 0x365f8   ,0x365F8,} },
 	{ IOFUNC6              , std::vector<unsigned int>{ 0x15D42B7 , 0x3656A   , 0x3656a   ,0x3656A,} },
 	{ NEWGLTEX_CHARA       , std::vector<unsigned int>{ 0x0       , 0x160b670 , 0x160bf50 ,0x160BB50,} },
 	{ NULLSUB_DEBUG        , std::vector<unsigned int>{ 0x0       , 0x0       , 0x33DC0 ,0x33DC0,} },
@@ -117,10 +115,8 @@ const std::map<ADDRESS_NAME, std::vector<unsigned int>> PATCHADDRESS =
 {NULLSUB_DEBUG        , std::vector<unsigned int>{ 0x0 , 0x0 , 0x33E50   , 0x33E50   }},
 {IOFUNC1              , std::vector<unsigned int>{ 0x0 , 0x0 , 0x3649C   , 0x3649C   }},
 {IOFUNC6              , std::vector<unsigned int>{ 0x0 , 0x0 , 0x3653A   , 0x3653A   }},
-{IOFUNC5              , std::vector<unsigned int>{ 0x0 , 0x0 , 0x365C8   , 0x365C8   }},
 {IOFUNC2              , std::vector<unsigned int>{ 0x0 , 0x0 , 0x36B07   , 0x36B07   }},
 {IOFUNC3              , std::vector<unsigned int>{ 0x0 , 0x0 , 0x36B48   , 0x36B48   }},
-{IOFUNC4              , std::vector<unsigned int>{ 0x0 , 0x0 , 0x36D07   , 0x36D07   }},
 {UVFUNCPNTR           , std::vector<unsigned int>{ 0x0 , 0x0 , 0x9452CC  , 0x94A8FC  }},
 {UVPATCH0             , std::vector<unsigned int>{ 0x0 , 0x0 , 0x9452CC  , 0x94A8FC  }},
 {UVPATCH1             , std::vector<unsigned int>{ 0x0 , 0x0 , 0x9452D2  , 0x94A902  }},

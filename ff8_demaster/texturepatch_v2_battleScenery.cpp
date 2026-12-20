@@ -146,10 +146,10 @@ void _bspGl()
 {
 	DWORD tPage = gl_textures[50];
 	char localn[256]{ 0 };
-	if (DDSorPNG(localn, 256, "%stextures\\battle.fs\\hd_new\\a0stg%03d_%d_%d", DIRECT_IO_EXPORT_DIR, currentStage, tPage, bss[tPage - 16].get_current_frame_number_and_iterate()))
+	if (DDSorPNG(localn, 256, "textures\\battle.fs\\hd_new\\a0stg%03d_%d_%d", currentStage, tPage, bss[tPage - 16].get_current_frame_number_and_iterate()))
 	{
-		if (DDSorPNG(localn, 256, "%stextures\\battle.fs\\hd_new\\a0stg%03d_%d_%d", DIRECT_IO_EXPORT_DIR, currentStage, tPage, 0))
-			if (!DDSorPNG(localn, 256, "%stextures\\battle.fs\\hd_new\\a0stg%03d_%d", DIRECT_IO_EXPORT_DIR, currentStage, tPage) && bss[tPage - 16].buffer.size() > 1)
+		if (DDSorPNG(localn, 256, "textures\\battle.fs\\hd_new\\a0stg%03d_%d_%d", currentStage, tPage, 0))
+			if (!DDSorPNG(localn, 256, "textures\\battle.fs\\hd_new\\a0stg%03d_%d", currentStage, tPage) && bss[tPage - 16].buffer.size() > 1)
 				bss[tPage - 16].buffer.clear();
 		bss[tPage - 16].restart_animation(); // prevents using the wrong frame number for the base texture
 		                               // or resets if current frame number too high.
@@ -181,8 +181,8 @@ DWORD _bspCheck()
 	if (textureType != 11 || currentStage == -1 || tPage <16 || tPage > 21) //we want only battle textures
 		return 0;
 	char localn[256]{ 0 };
-	if (!DDSorPNG(localn, 256, R"(%stextures\battle.fs\hd_new\a0stg%03d_%d)", DIRECT_IO_EXPORT_DIR, currentStage, tPage)
-		|| !DDSorPNG(localn, 256, "%stextures\\battle.fs\\hd_new\\a0stg%03d_%d_0", DIRECT_IO_EXPORT_DIR, currentStage, tPage))
+	if (!DDSorPNG(localn, 256, R"(textures\battle.fs\hd_new\a0stg%03d_%d)", currentStage, tPage)
+		|| !DDSorPNG(localn, 256, "textures\\battle.fs\\hd_new\\a0stg%03d_%d_0", currentStage, tPage))
 	{
 		OutputDebug("%s: Happy at %s\n", __func__, localn);
 		return 1;

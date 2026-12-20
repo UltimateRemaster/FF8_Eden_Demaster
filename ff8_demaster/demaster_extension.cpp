@@ -50,6 +50,31 @@ void** ImportSlot(const char* library, const char* function)
 	return nullptr;
 }
 DemasterExtensionV1 extension{};
+
+int32_t __cdecl FindGameFile(const char* name, DemasterGameFile* file)
+{
+	if (!name || !file || file->size < sizeof(DemasterGameFile))
+		return 0;
+	demaster::GameFiles::Source source;
+	if (!demaster::gameFiles.Find(name, source) || source.path.size() >= std::size(file->path))
+		return 0;
+	file->archive = source.archive ? 1 : 0;
+	file->original = source.original ? 1 : 0;
+	file->reserved = 0;
+	file->offset = source.offset;
+	file->bytes = source.bytes;
+	std::memcpy(file->path, source.path.c_str(), (source.path.size() + 1) * sizeof(wchar_t));
+	return 1;
+}
+
+uint32_t __cdecl ListGameFiles(const char* folder, DemasterGameFileName each, void* context)
+{
+	if (!folder)
+		return 0;
+	if (!each)
+		return static_cast<uint32_t>(demaster::gameFiles.List(folder, nullptr));
+	return static_cast<uint32_t>(demaster::gameFiles.List(folder, [each, context](const char* name) { each(name, context); }));
+}
 }
 
 extern "C" __declspec(dllexport) const DemasterExtensionV1* __cdecl DemasterGetExtensionV1()
@@ -77,6 +102,9 @@ extern "C" __declspec(dllexport) const DemasterExtensionV1* __cdecl DemasterGetE
 	filled.textureFormatCount = static_cast<uint32_t>(sizeof(s_textureFormat) / sizeof(s_textureFormat[0]));
 	filled.setTextureIdentityObserver = &SetTextureIdentityObserver;
 	filled.worldImageSlot = &WorldImageSlot;
+	filled.findGameFile = &FindGameFile;
+	filled.listGameFiles = &ListGameFiles;
+	filled.manifestFileCount = demaster::gameFiles.ManifestFiles();
 	extension = filled;
 	return &extension;
 }

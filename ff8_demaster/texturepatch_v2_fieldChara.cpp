@@ -1,4 +1,4 @@
-#include <filesystem>
+#include <iomanip>
 
 #include "coreHeader.h"
 #include "texture.h"
@@ -18,7 +18,7 @@ void _fcpObtainTextureDatas(const int rowIndex, const int objectIndex)
 {
 	std::ostringstream texPath;
 	std::ostringstream tempSprint;
-	texPath << DIRECT_IO_EXPORT_DIR << "textures\\field.fs\\field_hd";
+	texPath << "textures\\field.fs\\field_hd";
 
 	if (objectIndex >= 0xC19) //those ugly numbers come based on do*emu func (probably)
 		tempSprint << "\\p" << std::setfill('0') << std::setw(3) <<  objectIndex - 3097 << "_" << rowIndex;
@@ -37,10 +37,10 @@ void _fcpObtainTextureDatas(const int rowIndex, const int objectIndex)
 
 	hd_rectangle_texture=false;
 
-	if (!std::filesystem::exists(testPath))
+	if (!demaster::gameFiles.Exists(testPath))
 		DDSorPNG(testPath, 256,"%s_new%s", SCSTR(texPath), SCSTR(tempSprint));
 	else
-		if (!std::filesystem::exists(testPath))
+		if (!demaster::gameFiles.Exists(testPath))
 			strcat(testPath, std::string(texPath.str() + "_new\\d000.0.png").c_str()); //ERROR !!!!
 	//we have full path, however I want to see if _1.XXX exists. So we have path in PNG or DDS.
 	
@@ -50,13 +50,13 @@ void _fcpObtainTextureDatas(const int rowIndex, const int objectIndex)
 	if(testPathStr.ends_with("0.png") || testPathStr.ends_with("0.dds"))
 	{
 		testPathStr[testPathStr.length()-5] = '1';
-		isSingleRowAtlas = !std::filesystem::exists(testPathStr);
+		isSingleRowAtlas = !demaster::gameFiles.Exists(testPathStr);
 	}
 
 	//No need to load whole image- let's do it the GetImageResolutionFast way
 	//const SafeBimg img = LoadImageFromFile(testPath);
 	
-	if(!std::filesystem::exists(testPath))
+	if(!demaster::gameFiles.Exists(testPath))
 		return;
 
 	Vector2Di textureResolution0 = GetImageResolutionFast(testPath);

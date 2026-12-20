@@ -12,6 +12,7 @@
 #include "mymemory.h"
 #include "image.h"
 #include "file.h"
+#include "game_files.h"
 #include "server.h"
 
 
@@ -47,9 +48,9 @@ void ReplaceCallFunction(uint32_t offset, void* func);
 
 inline DWORD IMAGE_BASE;
 inline DWORD OPENGL_HANDLE;
-inline const char* DIRECT_IO_EXPORT_DIR = "DEMASTER_EXP\\";
+// What the developer options write (HASH_OUTPUT, the dumps of IMGUI_DEBUG). The game's files are in game_files.h.
+inline const char* DUMP_DIR = "DEMASTER_DUMPS\\";
 inline const std::string HEXT_PATH = std::string("HEXT\\");
-inline DWORD DIRECT_IO_EXPORT_DIR_LEN = strlen(DIRECT_IO_EXPORT_DIR);
 
 extern bx::DefaultAllocator texAllocator;
 
@@ -66,7 +67,6 @@ void ApplyBattleFieldPatch();
 void ApplyFieldBackgroundPatch();
 void ApplyWorldPatch();
 DWORD GetFieldBackgroundReplacementExist();
-void ZzzUnpack();
 
 inline int lastWidth;
 inline int lastHeight;

@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "config.h"
+#include "image_header.h"
 
 
 inline const char* hashExtensions[] = { ".png", ".dds" };
@@ -24,6 +25,7 @@ struct Vector2Di
 inline Vector2Di lastGetImageResolution;
 Vector2Di GetImageResolutionFast(const char* filePath);
 DWORD GetImageAtlasSideFast(const char* filePath);
+ImageHeaderSize GameImageSize(const char* name);
 
 inline constexpr DWORD DEFAULT_MONSTER_ATLAS_TEX_RESOLUTION = 0x180;
 void InjectMonsterAtlasResolution(const DWORD monsterTexResolution);

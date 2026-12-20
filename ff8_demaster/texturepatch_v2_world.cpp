@@ -126,8 +126,8 @@ void WtpGl()
 		//if (getTexIndex < 20 && (tPage > 14 && tPage < 26) )
 	{
 
-		if (DDSorPNG(localn, 256, "%stextures\\world\\dat\\texl\\texl_%03d_%d", DIRECT_IO_EXPORT_DIR, /*tPage*/texIndex, palette))
-			if (DDSorPNG(localn, 256, "%stextures\\world\\dat\\texl\\texl_%03d_%d", DIRECT_IO_EXPORT_DIR, /*tPage*/texIndex, 0))
+		if (DDSorPNG(localn, 256, "textures\\world\\dat\\texl\\texl_%03d_%d", /*tPage*/texIndex, palette))
+			if (DDSorPNG(localn, 256, "textures\\world\\dat\\texl\\texl_%03d_%d", /*tPage*/texIndex, 0))
 			{
 				OutputDebug("%s::%d::Failed to Load: %s\n\tgetTexIndex: %d, tPage: %d, texIndex: %d, palette: %d", __func__, __LINE__, localn, getTexIndex, tPage, texIndex, palette);
 				return;
@@ -142,8 +142,8 @@ void WtpGl()
 	}
 	else if (textureType == 18)
 	{
-		if (DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset_%03d_%d", DIRECT_IO_EXPORT_DIR, getTexIndex, palette))
-			if (DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset_%03d_%d", DIRECT_IO_EXPORT_DIR, getTexIndex, 0))
+		if (DDSorPNG(localn, 256, "textures\\world\\dat\\wmset\\wmset_%03d_%d", getTexIndex, palette))
+			if (DDSorPNG(localn, 256, "textures\\world\\dat\\wmset\\wmset_%03d_%d", getTexIndex, 0))
 			{
 				OutputDebug("%s::%d::Failed to Load: %s\n\tgetTexIndex: %d\n palette: %d", __func__, __LINE__, localn, getTexIndex, palette);
 				return;
@@ -182,8 +182,8 @@ void WtpGl()
 	}
 	else if (textureType == 0)
 	{
-		if (DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset0_%03d_%d", DIRECT_IO_EXPORT_DIR, getTexIndex, palette))
-			if (DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset0_%03d_%d", DIRECT_IO_EXPORT_DIR, getTexIndex, 0))
+		if (DDSorPNG(localn, 256, "textures\\world\\dat\\wmset\\wmset0_%03d_%d", getTexIndex, palette))
+			if (DDSorPNG(localn, 256, "textures\\world\\dat\\wmset\\wmset0_%03d_%d", getTexIndex, 0))
 			{
 				OutputDebug("%s::%d::Failed to Load: %s\n\tgetTexIndex: %d\n palette: %d", __func__, __LINE__, localn, getTexIndex, palette);
 				return;
@@ -318,23 +318,23 @@ DWORD WtpCheck()
 	bool missing = true;
 	if (textureType == 18 && lastKnownTextureId == textureIndex)//(textureIndex < 20 && (tPage > 14 && tPage < 26))
 	{
-		missing = DDSorPNG(localn, 256, "%stextures\\world\\dat\\texl\\texl_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, palette);
+		missing = DDSorPNG(localn, 256, "textures\\world\\dat\\texl\\texl_%03d_%d", textureIndex, palette);
 		if (missing)
-			missing = DDSorPNG(localn, 256, "%stextures\\world\\dat\\texl\\texl_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, 0);
+			missing = DDSorPNG(localn, 256, "textures\\world\\dat\\texl\\texl_%03d_%d", textureIndex, 0);
 	}
 	else if (textureType == 18)
 	{
-		missing = DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, palette);
+		missing = DDSorPNG(localn, 256, "textures\\world\\dat\\wmset\\wmset_%03d_%d", textureIndex, palette);
 		if (missing)
-			missing = DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, 0);
+			missing = DDSorPNG(localn, 256, "textures\\world\\dat\\wmset\\wmset_%03d_%d", textureIndex, 0);
 	}
 	else if (textureType == 0)
 	{
 		//giving different name to avoid collisions as some of these have the same textureIndex.
 		// I do wonder if the texture index does anything for this part. Minimap seems to use many different ones.
-		missing = DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset0_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, palette);
+		missing = DDSorPNG(localn, 256, "textures\\world\\dat\\wmset\\wmset0_%03d_%d", textureIndex, palette);
 		if (missing)
-			missing = DDSorPNG(localn, 256, "%stextures\\world\\dat\\wmset\\wmset0_%03d_%d", DIRECT_IO_EXPORT_DIR, textureIndex, 0);
+			missing = DDSorPNG(localn, 256, "textures\\world\\dat\\wmset\\wmset0_%03d_%d", textureIndex, 0);
 
 		//return 1; //force attempt to override
 	}

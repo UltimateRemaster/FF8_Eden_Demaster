@@ -258,11 +258,11 @@ void ReuploadTexture(GLuint textureID)
 
 void CheckCreateImGuiTextureDumpDirectory(std::string& directoryPath)
 {
-    std::string textureFilePath = std::string(DIRECT_IO_EXPORT_DIR) + "IMGUI_DUMPS/";
+    std::string textureFilePath = std::string(DUMP_DIR) + "IMGUI_DUMPS/";
     directoryPath = textureFilePath;
     if(!std::filesystem::exists(textureFilePath))
     {
-        std::filesystem::create_directory(textureFilePath);
+        std::filesystem::create_directories(textureFilePath);
     }
 }
 

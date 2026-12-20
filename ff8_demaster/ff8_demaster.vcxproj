@@ -288,6 +288,7 @@ del $(SolutionDir).dist\$(Configuration)\$(AssemblyName).lib</Command>
     <ClCompile Include="imgui\imgui_draw.cpp" />
     <ClCompile Include="imgui\imgui_tables.cpp" />
     <ClCompile Include="imgui\imgui_widgets.cpp" />
+    <ClCompile Include="game_files.cpp" />
     <ClCompile Include="iopatch.cpp" />
     <ClCompile Include="minhook\src\buffer.c" />
     <ClCompile Include="minhook\src\hde\hde32.c" />
@@ -307,7 +308,6 @@ del $(SolutionDir).dist\$(Configuration)\$(AssemblyName).lib</Command>
     <ClCompile Include="texturepatch_v2_fieldChara.cpp" />
     <ClCompile Include="texturepatch_v2_world.cpp" />
     <ClCompile Include="uvpatch.cpp" />
-    <ClCompile Include="zzz.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="config.h" />
@@ -341,7 +341,6 @@ del $(SolutionDir).dist\$(Configuration)\$(AssemblyName).lib</Command>
     <ClInclude Include="string_helper.h" />
     <ClInclude Include="texture.h" />
     <ClInclude Include="texturepatch_battle_data.h" />
-    <ClInclude Include="zzz.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="minhook\dll_resources\MinHook.def" />

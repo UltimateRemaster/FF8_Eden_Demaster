@@ -1,5 +1,5 @@
 #include "coreHeader.h"
-#include "image_header.h"
+#include "texture.h"
 //#include "texturepatch_battle_data.h"
 
 
@@ -14,11 +14,11 @@ void _bcpObtainTextureDatas(int aIndex)
 {
 	char n[256]{ 0 };
 
-	DDSorPNG(n, 256, "%stextures\\battle.fs\\hd_new\\d%xc%03u_0", DIRECT_IO_EXPORT_DIR, (aIndex - 4097) / 100, (aIndex - 4097) % 100);
+	DDSorPNG(n, 256, "textures\\battle.fs\\hd_new\\d%xc%03u_0", (aIndex - 4097) / 100, (aIndex - 4097) % 100);
 
 	// chara 0: only its size is needed, and the header has it (image_header.h); decoding the whole image here cost
 	// tens of milliseconds a party member on every battle start.
-	const ImageHeaderSize size = ReadImageHeaderSize(n);
+	const ImageHeaderSize size = GameImageSize(n);
 	if (!size.width || !size.height)
 		return;
 	width_bcp = size.width * 2;

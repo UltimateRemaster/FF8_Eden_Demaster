@@ -126,15 +126,8 @@ void* TextureHashingSaveLoad(GLenum target, GLint level, GLint internalformat, G
 			identity.kind = DemasterTextureHashed;
 			identity.hashHigh = high64;
 			identity.hashLow = low64;
-			std::filesystem::path destinationPath = std::filesystem::current_path();
-			destinationPath.append(std::string(DIRECT_IO_EXPORT_DIR)
-				+ "hashOutput");
-			if (!std::filesystem::exists(destinationPath))
-				std::filesystem::create_directory(destinationPath);
-			std::stringstream ss;
-			ss << std::setw(16) << std::setfill('0') << std::hex
-				<< std::uppercase << high64 << std::dec << std::nouppercase;
-			destinationPath.append(ss.str());
+			char hashOutput[32];
+			snprintf(hashOutput, sizeof(hashOutput), "hashOutput\\%016llX", high64);
 			if (!knownTextures.contains(high64))
 			{
 				OutputDebug("New hash for textureId: %u. Hash: %016llX%016llX ",
@@ -144,8 +137,8 @@ void* TextureHashingSaveLoad(GLenum target, GLint level, GLint internalformat, G
 				                               }));
 				if (HASH_OUTPUT) //======OUTPUT OF HASHED TEXTURES======//
 				{
-					std::string exportPath = std::string(destinationPath.string());
-					exportPath.append(GetHashExtension(true));
+					const std::string exportPath = std::string(DUMP_DIR) + hashOutput + GetHashExtension(true);
+					std::filesystem::create_directories(std::string(DUMP_DIR) + "hashOutput");
 					if (!std::filesystem::exists(exportPath))
 					{
 						bx::FileWriter writer;
@@ -183,10 +176,8 @@ void* TextureHashingSaveLoad(GLenum target, GLint level, GLint internalformat, G
 			}
 			if(HASH_LOAD_HD) //=====HASH LOAD CODE=====//
 			{
-				std::string importPath = std::string(destinationPath.string());
-				importPath.append(HASH_HD_SUFFIX);
-				importPath.append(GetHashExtension(false));
-				if (std::filesystem::exists(importPath))
+				const std::string importPath = std::string(hashOutput) + HASH_HD_SUFFIX + GetHashExtension(false);
+				if (demaster::gameFiles.Exists(importPath))
 				{
 					if (loadedTextures.contains(hashCopy))
 					{
@@ -207,7 +198,7 @@ void* TextureHashingSaveLoad(GLenum target, GLint level, GLint internalformat, G
 						if (const bimg::ImageContainer* imageContainer = img.get();
 							imageContainer->m_data != nullptr)
 						{
-							OutputDebug("Loading custom HD texture: %s!", destinationPath.string().c_str());
+							OutputDebug("Loading custom HD texture: %s!", importPath.c_str());
 
 						
 							identity.kind = DemasterTextureHashReplaced;
@@ -367,10 +358,10 @@ void __stdcall HookGlTexSubImage2D( 	GLenum target,
 	{
 		std::string localTexturePath = LastFilePath;
 		localTexturePath.replace(localTexturePath.end() - 4, localTexturePath.end(), ".dds");
-		if (std::filesystem::exists(localTexturePath))
+		if (demaster::gameFiles.Exists(localTexturePath))
 		{
 			OutputDebug("GlTexSubImage2D: Found DDS. Using DDS for %s\n", localTexturePath.c_str());
-			LoadAndRenderTexture(localTexturePath.c_str(), false);
+			LoadAndRenderTexture(localTexturePath.c_str());
 			return;
 		}
 		const Vector2Di resolution = GetImageResolutionFast(LastFilePath.c_str());
@@ -511,12 +502,19 @@ __declspec(naked) void _cltObtainTexStructDebug()
 	}
 }
 
+// The size in the header of an image of the game; zero when it is missing or neither a PNG nor a DDS.
+ImageHeaderSize GameImageSize(const char* name)
+{
+	unsigned char header[IMAGE_HEADER_BYTES]{};
+	return ImageHeader(header, demaster::gameFiles.ReadStart(name, header, sizeof(header)));
+}
+
 // The size from the header (image_header.h: a DDS's dwWidth and dwHeight in their own places; the upstream reader had
 // them swapped). lastGetImageResolution keeps the size as the atlas hooks have always seen it (AtlasSize): the Shiva
 // atlas reads it.
 Vector2Di GetImageResolutionFast(const char* filePath)
 {
-	const ImageHeaderSize size = ReadImageHeaderSize(filePath);
+	const ImageHeaderSize size = GameImageSize(filePath);
 	const Vector2Di resolution{size.width, size.height};
 	if (!size.width || !size.height)
 		OutputDebug("%s error. %s is missing or neither a PNG nor a DDS\n", __func__, filePath);
@@ -529,7 +527,7 @@ Vector2Di GetImageResolutionFast(const char* filePath)
 // The side a battle atlas is sized from, as it always was (image_header.h, AtlasSide).
 DWORD GetImageAtlasSideFast(const char* filePath)
 {
-	const ImageHeaderSize size = ReadImageHeaderSize(filePath);
+	const ImageHeaderSize size = GameImageSize(filePath);
 	const ImageHeaderSize seen = AtlasSize(size);
 	lastGetImageResolution = Vector2Di{seen.width, seen.height};
 	return seen.width;
