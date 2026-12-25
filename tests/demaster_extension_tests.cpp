@@ -113,7 +113,11 @@ int main(int count, char** arguments) {
                 Require(extension->worldImageSlot(reinterpret_cast<const void*>(uintptr_t(0xFFFFFFF0)), 64) == -1,
                         "a range that wraps has a slot");
             }
-            // The game's files: the last fields of this layout. Nothing is loaded in this mapping: no name, no folder.
+            // The pictures that stay loaded: the last field of this layout. It asks GL for the current context, and this
+            // mapping has no imports: only its place is checked (its logic is in demaster_logic_tests.cpp).
+            Require(extension->size >= offsetof(DemasterExtensionV1, textureKept) + sizeof(void*) && extension->textureKept,
+                    "the build has no kept texture query");
+            // The game's files. Nothing is loaded in this mapping: no name, no folder.
             Require(extension->size >= offsetof(DemasterExtensionV1, manifestFileCount) + sizeof(uint32_t), "the build has no game files");
             static_assert(sizeof(DemasterGameFile) == 2080, "the place of a game file is 2080 bytes");
             static DemasterGameFile file{};

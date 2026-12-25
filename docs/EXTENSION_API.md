@@ -64,6 +64,13 @@ folder in front, and two queries answer where it is:
 - `manifestFileCount`: how many files the manifest gives.
 Any thread may ask: the lists are read before the game starts and never change.
 
+Appended on 25/12/2026: `textureKept(name)`, 1 when a `glDeleteTextures` of that name now, in the current context, leaves
+the texture loaded. The engine deletes and sends again every page of a battle stage each time an animated piece of it
+changes; the Demaster keeps the texture of each picture in use and gives it back to the engine instead of sending the
+picture again (`ff8_demaster/kept_textures.h`). An addon that follows textures by their GL calls asks before the
+deletion reaches the Demaster's hook: the texture's contents stay as they are, and the next `DemasterTextureStagePage`
+notice may name it with no upload before it.
+
 ## Tests and build
 
 - `tools\run_tests.cmd`: the pure logic (mip level sizes, packed chunk names, content profiles, the mods manifest and the

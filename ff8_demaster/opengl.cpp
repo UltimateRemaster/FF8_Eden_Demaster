@@ -349,6 +349,7 @@ BOOL __stdcall HookSwapBuffers(const HDC hdc)
  * after the game have correctly created GLFW window, correctly passed glewInit and is fully ready to use openGL.
  * \param backdoorUsed reference to static variable inside glViewport
  */
+void CreateKeptTextureHooks();
 void ViewportBackdoorInject(bool& backdoorUsed)
 {
     OutputDebug("OpenGL version: %s", glGetString(GL_VERSION));
@@ -363,6 +364,7 @@ void ViewportBackdoorInject(bool& backdoorUsed)
         MH_CreateHookApi(L"OPENGL32", "glTexSubImage2D", HookGlTexSubImage2D, &ogl_subTexImage2D);
         MH_CreateHookApi(L"OPENGL32", "glTextureSubImage2D", HookGlTextureSubImage2D,
                          &ogl_subTextureImage2D);
+        CreateKeptTextureHooks(); // the battle stage's pictures stay loaded (texturepatch_v2_battleScenery.cpp)
     }
     MH_CreateHook(&SwapBuffers, &HookSwapBuffers, reinterpret_cast<LPVOID*>(&swapBuffersTrampoline));
 

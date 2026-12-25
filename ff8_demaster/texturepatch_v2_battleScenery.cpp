@@ -4,6 +4,8 @@
 #include "config.h"
 #include "opengl.h"
 #include "demaster_extension.h"
+#include "kept_textures.h"
+#include "minhook/include/MinHook.h"
 void TellTextureIdentity(DemasterTextureIdentity& identity, const std::string& replacement);
 extern int BATTLE_STAGE_ANIMATION_DELAY;
 extern BOOL BATTLE_STAGE_FORCE_RELOAD;
@@ -26,10 +28,60 @@ unsigned char* buffer21;
 unsigned char* buffer22;
 DWORD lastStage;
 
+// ============================================================
+// THE STAGE'S PICTURES STAY LOADED (kept_textures.h)
+// Only with the hooks of glDeleteTextures and wglDeleteContext in place, and in an engine that reads the texture's name
+// back from its own stack after the upload; otherwise every page is sent each time, as before.
+// ============================================================
+static demaster::KeptTextures keptTextures;
+static bool keptHooks, keptEngine;
+static void* deleteTexturesTrampoline;
+static void* deleteContextTrampoline;
+
+static void __stdcall DeleteTexturesNow(GLsizei count, const GLuint* names)
+{
+	static_cast<void(__stdcall*)(GLsizei, const GLuint*)>(deleteTexturesTrampoline)(count, names);
+}
+static void __stdcall HookGlDeleteTextures(GLsizei count, const GLuint* names)
+{
+	const void* const context = wglGetCurrentContext();
+	for (GLsizei i = 0; names && i < count; ++i)
+	{
+		if (!keptTextures.Returned(context, names[i]))
+			DeleteTexturesNow(1, &names[i]);
+		else if (GetCurrentBoundTextureID() == names[i])
+			glBindTexture(GL_TEXTURE_2D, 0); // as a deletion leaves the binding
+	}
+	if (count < 0)
+		DeleteTexturesNow(count, names); // GL's own error
+}
+static BOOL __stdcall HookWglDeleteContext(HGLRC context)
+{
+	const BOOL deleted = static_cast<BOOL(__stdcall*)(HGLRC)>(deleteContextTrampoline)(context);
+	if (deleted)
+		keptTextures.Forget(context);
+	return deleted;
+}
+void CreateKeptTextureHooks()
+{
+	keptHooks = MH_CreateHookApi(L"OPENGL32", "glDeleteTextures", HookGlDeleteTextures, &deleteTexturesTrampoline) == MH_OK
+		&& MH_CreateHookApi(L"OPENGL32", "wglDeleteContext", HookWglDeleteContext, &deleteContextTrampoline) == MH_OK;
+}
+int __cdecl TextureKept(uint32_t name)
+{
+	return keptTextures.Stays(wglGetCurrentContext(), name) ? 1 : 0;
+}
+static void DeleteTextures(const std::vector<uint32_t>& names)
+{
+	if (!names.empty())
+		glDeleteTextures(static_cast<GLsizei>(names.size()), names.data());
+}
+
 struct battleSceneryPathandTexture
 {
 	std::string localPath{};
 	SafeBimg buffer{ SafeBimgInit() };
+	uint64_t picture{ 0 }; // a number of its own for every image loaded (kept_textures.h)
 	operator bool() const noexcept
 	{
 		return !localPath.empty() && buffer;
@@ -87,6 +139,13 @@ public:
 		return dummy;
 	}
 
+	void clear()
+	{
+		for (const auto& image : buffer)
+			DeleteTextures(keptTextures.Drop(wglGetCurrentContext(), image.picture));
+		buffer.clear();
+	}
+
 	void update(battleSceneryPathandTexture&& new_img)
 	{
 		//OutputDebug("%s::%d::Updating: tpage: %d, buffer count: \n", __func__, __LINE__, tpage, buffer.size());
@@ -95,6 +154,7 @@ public:
 		if (static_cast<size_t>(current_frame) < buffer.size())
 		{
 			//OutputDebug("\tcurrent frame: %d\n\told path: %s\n\tnew path: %s\n", current_frame, buffer[current_frame].localPath.c_str(), new_img.localPath.c_str());
+			DeleteTextures(keptTextures.Drop(wglGetCurrentContext(), buffer[current_frame].picture));
 			buffer[current_frame] = std::move(new_img);
 			return;
 		}
@@ -123,7 +183,7 @@ bool LoadImageIntoBattleSceneryStruct(const size_t index, const DWORD tPage, con
 	{
 		OutputDebug("%s::%d::Fail to load texture, clearing buffer vector: tpage: %d, buffer count: \n", __func__, __LINE__, tPage, bss[index].buffer.size());
 		bss[index].bActive = false;
-		bss[index].buffer.clear();
+		bss[index].clear();
 		return false;
 	}
 
@@ -135,22 +195,41 @@ bool LoadImageIntoBattleSceneryStruct(const size_t index, const DWORD tPage, con
 
 	bss[index].channels = img->m_hasAlpha ? 4 : 3;
 
-	bss[index].update({ localn, std::move(img) });
+	static uint64_t pictures;
+	bss[index].update({ localn, std::move(img), ++pictures });
 
 	bss[index].tpage = tPage;
 	OutputDebug("\t%s::Battle texture for page: %d", __func__, tPage);
 	OutputDebug("\t%s::w: %d; h: %d; channels: %d\n", __func__, bss[index].width, bss[index].height, bss[index].channels);
 	return true;
 }
-void _bspGl()
+// The GL calls of one page sent (kept_textures.h, SendPicture).
+struct StagePageGl
+{
+	const bimg::ImageContainer* image;
+	bool Alive(uint32_t name) const { return glIsTexture(name) == GL_TRUE; }
+	void Bind(uint32_t name) const { glBindTexture(GL_TEXTURE_2D, name); }
+	void Delete(uint32_t name) const { glDeleteTextures(1, &name); }
+	void Upload() const { RenderTexture(image); }
+};
+// Sends the page into the engine's new texture, the one bound; returns the texture the engine is to use for it.
+DWORD _bspGl()
 {
 	DWORD tPage = gl_textures[50];
+	DWORD texture = GetCurrentBoundTextureID();
+	const HGLRC context = wglGetCurrentContext();
+	static int keptStage = -1;
+	if (keptStage != currentStage) // another stage: the pictures of the one before are not sent again
+	{
+		DeleteTextures(keptTextures.DropAll(context));
+		keptStage = currentStage;
+	}
 	char localn[256]{ 0 };
 	if (DDSorPNG(localn, 256, "textures\\battle.fs\\hd_new\\a0stg%03d_%d_%d", currentStage, tPage, bss[tPage - 16].get_current_frame_number_and_iterate()))
 	{
 		if (DDSorPNG(localn, 256, "textures\\battle.fs\\hd_new\\a0stg%03d_%d_%d", currentStage, tPage, 0))
 			if (!DDSorPNG(localn, 256, "textures\\battle.fs\\hd_new\\a0stg%03d_%d", currentStage, tPage) && bss[tPage - 16].buffer.size() > 1)
-				bss[tPage - 16].buffer.clear();
+				bss[tPage - 16].clear();
 		bss[tPage - 16].restart_animation(); // prevents using the wrong frame number for the base texture
 		                               // or resets if current frame number too high.
 	}
@@ -158,20 +237,23 @@ void _bspGl()
 	if (LoadImageIntoBattleSceneryStruct(tPage - 16, tPage, localn))
 	{
 		const auto& sent = bss[tPage - 16].current();
-		RenderTexture(sent);
+		if (keptHooks && keptEngine)
+			texture = demaster::SendPicture(keptTextures, context, sent.picture, texture, StagePageGl{ sent });
+		else
+			RenderTexture(sent);
 		// The stage page went as this file (demaster_extension.h, DemasterTextureStagePage).
 		if (const bimg::ImageContainer* image = sent)
 		{
 			DemasterTextureIdentity identity{};
 			identity.kind = DemasterTextureStagePage;
-			identity.boundId = GetCurrentBoundTextureID();
+			identity.boundId = texture;
 			identity.width = static_cast<int32_t>(image->m_width);
 			identity.height = static_cast<int32_t>(image->m_height);
 			identity.page = tPage;
 			TellTextureIdentity(identity, sent.localPath);
 		}
 	}
-	return;
+	return texture;
 }
 
 DWORD _bspCheck()
@@ -276,6 +358,7 @@ __declspec(naked) void _bsp()
 				MOV bAlreadyFreed, 1
 
 				CALL _bspGl
+				MOV DWORD PTR[EBP + 0x8], EAX // the texture the engine keeps for the page
 				JMP _out
 
 			_fbgOk: //FIELD BACKGROUND
@@ -312,6 +395,12 @@ void ApplyBattleFieldPatch()
 	ds_free = (DWORD**)(IMAGE_BASE + GetAddress(DS_FREE));
 	ds_teximg = (DWORD**)(IMAGE_BASE + GetAddress(DS_TEXIMG));
 	OutputDebug("ApplyBattleFieldPatch():ds_free is at: %08X and ds_teximg is at: %08X\n", ds_free, ds_teximg);
+	// After the upload the engine takes the texture's name from [EBP+8] (FFVIII_EFIGS.dll+0x1573FA1: MOV ESI,[EBP+8];
+	// PUSH [EBP+0x10], before it frees the pixels and stores the name): read before the hook goes in.
+	const unsigned char nameReadBack[]{ 0x8B, 0x75, 0x08, 0xFF, 0x75, 0x10 };
+	keptEngine = std::memcmp(reinterpret_cast<const void*>(IMAGE_BASE + GetAddress(_BSPBACKADD1) + 0x52), nameReadBack,
+		sizeof nameReadBack) == 0;
+	OutputDebug("ApplyBattleFieldPatch(): stage pictures stay loaded: %s\n", keptEngine ? "yes" : "no, another engine");
 	_bspBackAdd1 = (DWORD)InjectJMP(IMAGE_BASE + GetAddress(_BSPBACKADD1), (DWORD)_bsp, 38);
 	_bspBackAdd2 = (DWORD)InjectJMP(IMAGE_BASE + GetAddress(_BSPBACKADD2), (DWORD)_bspFree, 9);
 

@@ -1,16 +1,18 @@
 // ============================================================
-// THE DEMASTER'S PURE LOGIC: WHICH CONTENT IS INSTALLED, AND THE SIZE OF EVERY MIP LEVEL IT SENDS
+// THE DEMASTER'S PURE LOGIC: WHICH CONTENT IS INSTALLED, THE SIZE OF EVERY MIP LEVEL IT SENDS, AND WHAT IT NEED NOT SEND AGAIN
 // Built and run by tools/run_tests.cmd (x86, no GL, no game). A failure names what went wrong and exits with 1.
 // ============================================================
 #include "../ff8_demaster/content_profile.h"
 #include "../ff8_demaster/file_read.h"
 #include "../ff8_demaster/image_header.h"
+#include "../ff8_demaster/kept_textures.h"
 #include "../ff8_demaster/upload_levels.h"
 #include "game_folder.h"
 
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <fstream>
 #include <string>
@@ -181,6 +183,107 @@ void WholeFiles(const std::filesystem::path& root) {
     Require(FileSize((root / "big.dds").c_str(), length) && length == written.size() && !FileSize(root.c_str(), length),
             "a file's size was not told, or a folder gave one");
 }
+
+// ============================================================
+// A battle stage that sends all its pages again (kept_textures.h): the parade's car, stage 147, is 11 textures of five
+// pages; page 17 goes through 3 files and page 18 through 16. The engine deletes the names, makes new ones and sends
+// every page each time. A picture already loaded is given back: 64 turns send each file once (22 uploads; every one of
+// the 704 was sent), and each texture the engine holds always has the picture of its page.
+// ============================================================
+struct Card {   // the names and what each holds, as GL gives them: the lowest free number, gone when deleted
+    demaster::KeptTextures& kept;
+    const void* context;
+    std::map<uint32_t, uint64_t> holds{};
+    uint32_t bound = 0;
+    unsigned uploads = 0;
+    uint32_t Make() {
+        uint32_t name = 1;
+        while (holds.count(name)) ++name;
+        holds[name] = 0;
+        return bound = name;
+    }
+    void Delete(uint32_t name) {   // the Demaster's hook of glDeleteTextures
+        if (name && !kept.Returned(context, name)) holds.erase(name);
+    }
+    void Delete(const std::vector<uint32_t>& names) { for (const auto name : names) Delete(name); }
+};
+struct Sending {   // the GL calls of one page sent
+    Card& card;
+    uint64_t picture;
+    bool Alive(uint32_t name) { return card.holds.count(name) != 0; }
+    void Bind(uint32_t name) { card.bound = name; }
+    void Delete(uint32_t name) { card.Delete(name); }
+    void Upload() { card.holds[card.bound] = picture; ++card.uploads; }
+};
+void KeptStagePictures() {
+    struct Page {unsigned files, palettes;};
+    const Page pages[]{{1, 2}, {3, 4}, {16, 2}, {1, 1}, {1, 2}};
+    const int first = 0, second = 0;   // two GL contexts
+    demaster::KeptTextures kept;
+    Card card{kept, &first};
+    std::vector<uint32_t> slots(11);
+    const auto send = [&](Card& to, unsigned turn, uint64_t stage) {
+        for (auto& name : slots) { to.Delete(name); name = 0; }
+        size_t slot = 0;
+        for (unsigned page = 0; page < 5; ++page) for (unsigned palette = 0; palette < pages[page].palettes; ++palette) {
+            const uint64_t picture = stage * 1000 + page * 100 + turn % pages[page].files + 1;
+            slots[slot] = demaster::SendPicture(kept, to.context, picture, to.Make(), Sending{to, picture});
+            Require(to.holds.count(slots[slot]) && to.holds[slots[slot]] == picture, "a page of the stage has the picture of another");
+            ++slot;
+        }
+        size_t at = 0;   // still so once the whole stage is sent
+        for (unsigned page = 0; page < 5; ++page) for (unsigned palette = 0; palette < pages[page].palettes; ++palette, ++at)
+            Require(to.holds.count(slots[at]) && to.holds[slots[at]] == stage * 1000 + page * 100 + turn % pages[page].files + 1,
+                    "a page sent later took the texture of another");
+    };
+    for (unsigned turn = 0; turn < 64; ++turn) send(card, turn, 147);
+    Require(card.uploads == 22, "64 turns of 22 files should send 22, sent " + std::to_string(card.uploads));
+    Require(card.holds.size() == 22, "22 pictures in use should be 22 textures, are " + std::to_string(card.holds.size()));
+
+    // A deletion is known before it comes, and only for what is given back.
+    const auto page17 = slots[2], other = card.Make();
+    Require(kept.Stays(&first, page17) && !kept.Stays(&second, page17) && !kept.Stays(&first, other) && !kept.Stays(&first, 0),
+            "what a deletion leaves loaded was told wrong");
+    card.Delete(other);
+    Require(!card.holds.count(other), "a texture of the engine's own was not deleted");
+
+    // One file changes (BATTLE_STAGE_FORCE_RELOAD, a page of another picture): the one before goes when the engine lets it.
+    const auto before = card.holds.size();
+    card.Delete(kept.Drop(&first, 147 * 1000 + 100 + 63 % 3 + 1));
+    Require(card.holds.count(page17) && !kept.Stays(&first, page17), "a picture dropped went from under the engine");
+    for (size_t slot = 2; slot < 6; ++slot) { card.Delete(slots[slot]); slots[slot] = 0; }
+    Require(!card.holds.count(page17) && card.holds.size() == before - 1, "a picture dropped stayed loaded after the engine let it go");
+
+    // Another stage: every texture of the one before goes, at once or when the engine lets it go.
+    card.Delete(kept.DropAll(&first));
+    send(card, 0, 79);
+    Require(card.holds.size() == 5, "the textures of the stage before stayed loaded");
+
+    // Another context deletes a texture of the same number: it is not ours to hold back, and ours is not held any more.
+    Require(!kept.Returned(&second, slots[0]), "a texture of another context was held back");
+    const auto uploads = card.uploads;
+    send(card, 1, 79);
+    Require(card.uploads == uploads + 1 + 1 + 1, "a picture no longer held should be sent again with the two new files");
+
+    // A texture gone without the engine's deletion is sent again.
+    card.holds.erase(slots[10]);
+    const auto alive = card.uploads;
+    send(card, 1, 79);
+    Require(card.uploads == alive + 1, "a texture that is gone was given back");
+
+    // The context goes (the soft reset): the numbers start again and are other textures.
+    kept.Forget(&second);
+    Require(kept.Stays(&first, slots[0]), "the end of another context took the pictures of this one");
+    kept.Forget(&first);
+    Card fresh{kept, &first};   // the driver may give the new context the old handle
+    const auto engine = fresh.Make();
+    Require(!kept.Stays(&first, engine), "a texture of the new context was taken for one of the old");
+    fresh.Delete(engine);
+    Require(fresh.holds.empty(), "a texture of the new context was held back");
+    std::fill(slots.begin(), slots.end(), 0);
+    send(fresh, 0, 79);
+    Require(fresh.uploads == 5, "the new context should be sent the 5 files again, got " + std::to_string(fresh.uploads));
+}
 }
 
 int main(int count, char** arguments) {
@@ -194,9 +297,10 @@ int main(int count, char** arguments) {
     Profiles(root);
     ImageHeaders(root / "image-headers");
     WholeFiles(root / "whole-files");
+    KeptStagePictures();
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
     if (failures) return 1;
-    std::printf("Demaster logic: mip level sizes, packed chunk names, content profiles, image header sizes and whole-file reads passed\n");
+    std::printf("Demaster logic: mip level sizes, packed chunk names, content profiles, image header sizes, whole-file reads and kept stage pictures passed\n");
     return 0;
 }

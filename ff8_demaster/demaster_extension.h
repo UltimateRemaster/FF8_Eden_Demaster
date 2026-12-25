@@ -128,5 +128,11 @@ struct DemasterExtensionV1 {
     uint32_t(__cdecl* listGameFiles)(const char* folder, DemasterGameFileName each, void* context);
     // How many files the manifest gives; 0 also without a manifest or with one that was refused (the log says which).
     uint32_t manifestFileCount;
+
+    // ---- pictures that stay loaded (kept_textures.h) ----
+    // 1 when a glDeleteTextures of `name` now, in the current context, leaves the texture loaded: it holds a picture of
+    // the battle stage, and the engine is given the same texture back when it sends that picture again (told as a
+    // DemasterTextureStagePage with no upload before it). Ask before the call reaches the Demaster's hook.
+    int(__cdecl* textureKept)(uint32_t name);
 };
 }
