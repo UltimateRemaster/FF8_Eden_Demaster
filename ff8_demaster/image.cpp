@@ -6,8 +6,13 @@
 #include "coreHeader.h"
 #include "opengl.h"
 #include "upload_levels.h"
+#include "direct_image.h"
+
+#include <mutex>
 
 SafeBimg SafeBimgInit(bimg::ImageContainer* img) { return {img, bimg::imageFree}; }
+
+static SafeBimg ParseImage(const char* bytes, size_t filesize);
 
 SafeBimg LoadImageFromFile(const char* const filename)
 {
@@ -20,12 +25,16 @@ SafeBimg LoadImageFromFile(const char* const filename)
 	size_t filesize = 0;
 	if (!demaster::gameFiles.Read(filename, buffer, filesize))
 		return SafeBimgInit();
+	return ParseImage(buffer.get(), filesize);
+}
 
+static SafeBimg ParseImage(const char* const bytes, const size_t filesize)
+{
 	// REQUIRED BY BIMG FILE DECODING
 	static bx::DefaultAllocator texAllocator{};
 	bx::Error error{};
 	constexpr static bimg::TextureFormat::Enum format{bimg::TextureFormat::Enum::Count};
-	bimg::ImageContainer* img = bimg::imageParse(&texAllocator, buffer.get(), static_cast<uint32_t>(filesize)
+	bimg::ImageContainer* img = bimg::imageParse(&texAllocator, bytes, static_cast<uint32_t>(filesize)
 		,format, &error);
 	
 	if (error.isOk())
@@ -67,22 +76,26 @@ bool DDSorPNG(char* buffer, const size_t inSize, const char* fmt, ...)
 }
 void RenderTexture(const bimg::ImageContainer* img)
 {
+	RenderTexture(img, img->m_data, img->m_size);
+}
+void RenderTexture(const bimg::ImageContainer* img, const void* bytes, uint32_t bytesSize)
+{
 	const TextureFormatInfo& texInfo = s_textureFormat[img->m_format];
 	if (isCompressed(img->m_format))
-		RenderCompressedTexture(img, texInfo);
+		RenderCompressedTexture(img, texInfo, bytes, bytesSize);
 	else
-		RenderUncompressedTexture(img, texInfo);
+		RenderUncompressedTexture(img, texInfo, bytes, bytesSize);
 }
 
-void RenderUncompressedTexture(const bimg::ImageContainer* img, const TextureFormatInfo& texInfo)
+void RenderUncompressedTexture(const bimg::ImageContainer* img, const TextureFormatInfo& texInfo, const void* bytes, uint32_t bytesSize)
 {
 	CheckGlew();
 	// Every level with its own size (upload_levels.h); the loop sent the size of level 0 for all of them.
 	demaster::SendLevels(img->m_width, img->m_height, img->m_numMips,
-		[img](uint32_t lod, const void*& data, uint32_t& size)
+		[img, bytes, bytesSize](uint32_t lod, const void*& data, uint32_t& size)
 		{
 			bimg::ImageMip mip{};
-			if (!imageGetRawData(*img, 0, static_cast<uint8_t>(lod), img->m_data, img->m_size, mip))
+			if (!imageGetRawData(*img, 0, static_cast<uint8_t>(lod), bytes, bytesSize, mip))
 				return false;
 			data = mip.m_data;
 			size = mip.m_size;
@@ -96,7 +109,7 @@ void RenderUncompressedTexture(const bimg::ImageContainer* img, const TextureFor
 		});
 }
 
-void RenderCompressedTexture(const bimg::ImageContainer* img, const TextureFormatInfo& texInfo)
+void RenderCompressedTexture(const bimg::ImageContainer* img, const TextureFormatInfo& texInfo, const void* bytes, uint32_t bytesSize)
 {
 	if (!GLEW_ARB_texture_compression)
 	{
@@ -106,10 +119,10 @@ void RenderCompressedTexture(const bimg::ImageContainer* img, const TextureForma
 	// Every level with its own size (upload_levels.h); the loop sent the size of level 0 for all of them, and GL refused
 	// every level past the first (its byte count is the level's, not level 0's).
 	demaster::SendLevels(img->m_width, img->m_height, img->m_numMips,
-		[img](uint32_t lod, const void*& data, uint32_t& size)
+		[img, bytes, bytesSize](uint32_t lod, const void*& data, uint32_t& size)
 		{
 			bimg::ImageMip mip{};
-			if (!bimg::imageGetRawData(*img, 0, static_cast<uint8_t>(lod), img->m_data, img->m_size, mip))
+			if (!bimg::imageGetRawData(*img, 0, static_cast<uint8_t>(lod), bytes, bytesSize, mip))
 				return false;
 			data = mip.m_data;
 			size = mip.m_size;
@@ -123,9 +136,42 @@ void RenderCompressedTexture(const bimg::ImageContainer* img, const TextureForma
 		});
 }
 
-void LoadAndRenderTexture(const char* const filename)
+// ============================================================
+// A FILE READ ONLY TO BE SENT
+// A field's background sends the same file several times in a row, once for each palette and for every page the engine has
+// no palette of yet, and 30 to 45 files at a field's start. Each was read into new memory, copied into an image of new
+// memory, sent and freed: 1.5 to 2.6 ms for a 1536x1536 BC7 on the game's thread. The file now stays in one buffer: the
+// same file again is not read, another takes its place, and the levels of a DDS go from there (direct_image.h): 0.25 ms,
+// and 0.4 more when it is read (measured, x86, RTX 5070 Ti, the files in the system's cache).
+// ============================================================
+bool LoadAndRenderTexture(const char* const filename)
 {
-	const SafeBimg img = LoadImageFromFile(filename);
-	RenderTexture(img.get());
+	static std::mutex lock; // the engine sends textures from more than one thread
+	static std::string held; // the file in `bytes`; empty: none
+	static std::unique_ptr<char[]> bytes;
+	static size_t room = 0, size = 0;
+	const std::lock_guard guard(lock);
+	CheckGlew();
+	if (held != filename)
+	{
+		held.clear();
+		if (!demaster::gameFiles.ReadInto(filename, bytes, room, size) || size > 0xFFFFFFFF)
+		{
+			OutputDebug("%s - File not read: %s\n", __func__, filename);
+			return false;
+		}
+		held = filename;
+	}
+	OutputDebug("%s - File: %s\n", __func__, filename);
+	bimg::ImageContainer image;
+	if (demaster::DirectImage(bytes.get(), static_cast<uint32_t>(size), image))
+	{
+		RenderTexture(&image, bytes.get(), static_cast<uint32_t>(size));
+		return true;
+	}
+	const SafeBimg img = ParseImage(bytes.get(), size);
+	if (img)
+		RenderTexture(img.get());
+	return img != nullptr;
 }
 

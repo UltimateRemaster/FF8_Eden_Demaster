@@ -179,6 +179,16 @@ void WholeFiles(const std::filesystem::path& root) {
             "a piece of a file was not read with its bytes");
     Require(!ReadFileRange((root / "big.dds").c_str(), written.size() - 10, 11, bytes, size) && !bytes && !size,
             "a piece past the end of the file gave bytes");
+    // Into memory already there: it is used again while it is enough, and never told to hold what was not read.
+    size_t room = 0;
+    Require(ReadFileRangeInto((root / "big.dds").c_str(), 0, wholeFile, bytes, room, size) && room == written.size() && size == room,
+            "a file was not read into new memory of its size");
+    const char* const first = bytes.get();
+    Require(ReadFileRangeInto((root / "big.dds").c_str(), 1000003, 77777, bytes, room, size) && bytes.get() == first && size == 77777 &&
+                room == written.size() && std::memcmp(first, written.data() + 1000003, size) == 0,
+            "a smaller file was not read into the memory already there");
+    Require(!ReadFileRangeInto((root / "missing.dds").c_str(), 0, wholeFile, bytes, room, size) && !size && bytes.get() == first,
+            "a missing file was told as read");
     uint64_t length = 0;
     Require(FileSize((root / "big.dds").c_str(), length) && length == written.size() && !FileSize(root.c_str(), length),
             "a file's size was not told, or a folder gave one");

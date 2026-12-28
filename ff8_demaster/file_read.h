@@ -36,10 +36,10 @@ inline bool FileSize(const wchar_t* path, uint64_t& bytes) {
 
 inline constexpr uint64_t wholeFile = ~0ull;
 
-// `count` bytes from `offset`, or all from there to the end (wholeFile). False, and nothing in `bytes`, when the file
-// cannot be opened, there is nothing there or not all of it can be read: LoadImageFromFile then returns no image.
-inline bool ReadFileRange(const wchar_t* path, uint64_t offset, uint64_t count, std::unique_ptr<char[]>& bytes, size_t& size) {
-    bytes.reset();
+// `count` bytes from `offset`, or all from there to the end (wholeFile), into `bytes`, which has room for `room` and is
+// replaced when that is not enough. False, and `size` 0, when the file cannot be opened, there is nothing there or not
+// all of it can be read.
+inline bool ReadFileRangeInto(const wchar_t* path, uint64_t offset, uint64_t count, std::unique_ptr<char[]>& bytes, size_t& room, size_t& size) {
     size = 0;
     const HANDLE file = OpenToRead(path);
     if (file == INVALID_HANDLE_VALUE) return false;
@@ -49,16 +49,28 @@ inline bool ReadFileRange(const wchar_t* path, uint64_t offset, uint64_t count, 
     if (good && count == wholeFile) count = uint64_t(length.QuadPart) - offset;
     good = good && count && count <= 0x7FFFFFFF && count <= uint64_t(length.QuadPart) - offset &&
            (!offset || SetFilePointerEx(file, start, nullptr, FILE_BEGIN));
-    std::unique_ptr<char[]> buffer(good ? new (std::nothrow) char[size_t(count)] : nullptr);
+    if (good && room < size_t(count)) {
+        bytes.reset();   // before the new one: the two never take the game's address space together
+        bytes.reset(new (std::nothrow) char[size_t(count)]);
+        room = bytes ? size_t(count) : 0;
+        good = room != 0;
+    }
     size_t done = 0;
-    while (buffer && done < size_t(count)) {
+    while (good && done < size_t(count)) {
         DWORD got = 0;
-        if (!ReadFile(file, buffer.get() + done, DWORD(size_t(count) - done), &got, nullptr) || !got) break;
+        if (!ReadFile(file, bytes.get() + done, DWORD(size_t(count) - done), &got, nullptr) || !got) break;
         done += got;
     }
     CloseHandle(file);
-    if (!buffer || done != size_t(count)) return false;
-    bytes = std::move(buffer);
+    if (!good || done != size_t(count)) return false;
     size = done;
     return true;
+}
+// The same into new memory; nothing in `bytes` when it is false: LoadImageFromFile then returns no image.
+inline bool ReadFileRange(const wchar_t* path, uint64_t offset, uint64_t count, std::unique_ptr<char[]>& bytes, size_t& size) {
+    bytes.reset();
+    size_t room = 0;
+    const bool read = ReadFileRangeInto(path, offset, count, bytes, room, size);
+    if (!read) bytes.reset();
+    return read;
 }

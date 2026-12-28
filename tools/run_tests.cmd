@@ -29,6 +29,12 @@ if errorlevel 1 goto build_failed
 "%OUTPUT%\game_files_tests.exe" "%OUTPUT%\scratch"
 if errorlevel 1 exit /b 1
 
+set "VENDOR=%REPOSITORY%\ff8_demaster\vendor"
+cl /nologo /std:c++20 /Zc:__cplusplus /EHsc /W4 /permissive- /MT /O2 /DNDEBUG /DNOMINMAX /DBX_CONFIG_DEBUG=0 /external:W0 /external:I"%VENDOR%\include" /external:I"%VENDOR%\include\compat\msvc" /Fo"%OUTPUT%\\" /Fe"%OUTPUT%\direct_image_tests.exe" "%REPOSITORY%\tests\direct_image_tests.cpp" /link /LIBPATH:"%VENDOR%\lib\bgfx" bimg_decodeRelease.lib bimgRelease.lib bxRelease.lib psapi.lib >"%OUTPUT%\build.log" 2>&1
+if errorlevel 1 goto build_failed
+"%OUTPUT%\direct_image_tests.exe"
+if errorlevel 1 exit /b 1
+
 if not defined GAME_DIR set "GAME_DIR=%~dp0..\..\.."
 if not exist "%GAME_DIR%\FFVIII_EFIGS.dll" goto no_efigs
 cl /nologo /std:c++20 /EHsc /W4 /permissive- /MT /O2 /Fo"%OUTPUT%\\" /Fe"%OUTPUT%\engine_file_open_tests.exe" "%REPOSITORY%\tests\engine_file_open_tests.cpp" "%REPOSITORY%\ff8_demaster\game_files.cpp" >"%OUTPUT%\build-file-open.log" 2>&1
@@ -62,7 +68,7 @@ exit /b 0
 
 :build_failed
 type "%OUTPUT%\build.log"
-echo Build of the logic or game files tests failed.
+echo Build of the logic, game files or direct image tests failed.
 exit /b 1
 
 :build_file_open_failed

@@ -167,6 +167,9 @@ __declspec(naked) void _asm_bgModDds()
 inline char* ddsFilename = nullptr;
 inline GLsizei ddsWidth, ddsHeight;
 // _asm_BufferDdsMod's work, as a function of its own (a C++ statement inside a naked function needs unoptimized code).
+// Every load fills the engine's new texture, also with a file already sent: several palettes of a page have the same file,
+// and an addon that tells the pages of a field apart by their textures would lose one when its texture came back as another's
+// (tried on 27/12/2026: the animated scenery stopped at every entry of a field).
 static void __cdecl BufferDdsMod()
 {
 	LoadAndRenderTexture(ddsFilename);

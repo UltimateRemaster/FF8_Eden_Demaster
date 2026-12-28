@@ -260,17 +260,26 @@ namespace demaster
 		return true;
 	}
 
-	bool GameFiles::Read(const std::string_view name, std::unique_ptr<char[]>& bytes, size_t& size) const
+	bool GameFiles::ReadInto(const std::string_view name, std::unique_ptr<char[]>& bytes, size_t& room, size_t& size) const
 	{
-		bytes.reset();
 		size = 0;
 		const Entry* const entry = Look(name);
 		if (!entry)
 			return false;
-		if (ModPresent(*entry) && ReadFileRange(ModPath(*entry).c_str(), 0, wholeFile, bytes, size))
+		if (ModPresent(*entry) && ReadFileRangeInto(ModPath(*entry).c_str(), 0, wholeFile, bytes, room, size))
 			return true;
 		return entry->archive >= 0
-			&& ReadFileRange(Openable(archives[static_cast<size_t>(entry->archive)]).c_str(), entry->offset, entry->bytes, bytes, size);
+			&& ReadFileRangeInto(Openable(archives[static_cast<size_t>(entry->archive)]).c_str(), entry->offset, entry->bytes, bytes, room, size);
+	}
+
+	bool GameFiles::Read(const std::string_view name, std::unique_ptr<char[]>& bytes, size_t& size) const
+	{
+		bytes.reset();
+		size_t room = 0;
+		const bool read = ReadInto(name, bytes, room, size);
+		if (!read)
+			bytes.reset();
+		return read;
 	}
 
 	size_t GameFiles::ReadStart(const std::string_view name, void* const bytes, const size_t count) const

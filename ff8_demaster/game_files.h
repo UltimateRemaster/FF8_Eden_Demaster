@@ -46,6 +46,8 @@ namespace demaster
 		bool FindMod(std::string_view name, std::wstring& path, uint64_t& bytes) const;
 		// The whole file in one read. False, and nothing in `bytes`, when it is missing, empty or cannot be read whole.
 		bool Read(std::string_view name, std::unique_ptr<char[]>& bytes, size_t& size) const;
+		// The same into `bytes`, which has room for `room` and is replaced when that is not enough (ReadFileRangeInto).
+		bool ReadInto(std::string_view name, std::unique_ptr<char[]>& bytes, size_t& room, size_t& size) const;
 		// Its first bytes, up to `count`; how many there were.
 		size_t ReadStart(std::string_view name, void* bytes, size_t count) const;
 		// The names of the files right inside a folder ("textures\cards"), lower case, in order; how many. As the lists give

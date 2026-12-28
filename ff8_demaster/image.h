@@ -11,6 +11,9 @@ SafeBimg CreateImageRgba8(uint32_t width, uint32_t height, const void* rgba8);
 bool DDSorPNG(char* buffer, size_t size, const char* fmt, ...);
 
 void RenderTexture(const bimg::ImageContainer* img);
-void RenderUncompressedTexture(const bimg::ImageContainer* img, const TextureFormatInfo& texInfo);
-void RenderCompressedTexture(const bimg::ImageContainer* img, const TextureFormatInfo& texInfo);
-void LoadAndRenderTexture(const char* const filename);
+// The levels of `img` in `bytes`: its own memory, or the file it is the header of (direct_image.h).
+void RenderTexture(const bimg::ImageContainer* img, const void* bytes, uint32_t bytesSize);
+void RenderUncompressedTexture(const bimg::ImageContainer* img, const TextureFormatInfo& texInfo, const void* bytes, uint32_t bytesSize);
+void RenderCompressedTexture(const bimg::ImageContainer* img, const TextureFormatInfo& texInfo, const void* bytes, uint32_t bytesSize);
+// False when the file could not be read or is no image: nothing was sent.
+bool LoadAndRenderTexture(const char* const filename);
