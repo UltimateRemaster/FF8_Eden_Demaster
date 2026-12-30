@@ -194,6 +194,14 @@ void* TextureHashingSaveLoad(GLenum target, GLint level, GLint internalformat, G
 						&& resolution.height != static_cast<uint32_t>(height)
 						&& (resolution.width != 0 && resolution.height != 0))
 					{
+						if (LoadAndRenderCompressed(importPath.c_str()))
+						{
+							OutputDebug("Loading custom HD texture: %s!", importPath.c_str());
+							identity.kind = DemasterTextureHashReplaced;
+							replacement = importPath;
+							returns = true;
+							return nullptr;
+						}
 						SafeBimg img = LoadImageFromFile(importPath.c_str());
 						if (const bimg::ImageContainer* imageContainer = img.get();
 							imageContainer->m_data != nullptr)

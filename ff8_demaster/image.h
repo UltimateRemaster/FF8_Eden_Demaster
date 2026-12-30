@@ -17,3 +17,5 @@ void RenderUncompressedTexture(const bimg::ImageContainer* img, const TextureFor
 void RenderCompressedTexture(const bimg::ImageContainer* img, const TextureFormatInfo& texInfo, const void* bytes, uint32_t bytesSize);
 // False when the file could not be read or is no image: nothing was sent.
 bool LoadAndRenderTexture(const char* const filename);
+// The same for a file whose levels are compressed; false for any other, with nothing sent.
+bool LoadAndRenderCompressed(const char* const filename);

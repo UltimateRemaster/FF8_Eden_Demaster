@@ -143,8 +143,11 @@ void RenderCompressedTexture(const bimg::ImageContainer* img, const TextureForma
 // memory, sent and freed: 1.5 to 2.6 ms for a 1536x1536 BC7 on the game's thread. The file now stays in one buffer: the
 // same file again is not read, another takes its place, and the levels of a DDS go from there (direct_image.h): 0.25 ms,
 // and 0.4 more when it is read (measured, x86, RTX 5070 Ti, the files in the system's cache).
+// The compressed images sent in the place of a hashed texture go the same way: a summon sends a dozen of them in one
+// frame, some of them twice.
 // ============================================================
-bool LoadAndRenderTexture(const char* const filename)
+// `onlyCompressed`: a file whose levels are not compressed, or do not go from its own bytes, is left to the caller.
+static bool LoadAndRender(const char* const filename, const bool onlyCompressed)
 {
 	static std::mutex lock; // the engine sends textures from more than one thread
 	static std::string held; // the file in `bytes`; empty: none
@@ -166,12 +169,18 @@ bool LoadAndRenderTexture(const char* const filename)
 	bimg::ImageContainer image;
 	if (demaster::DirectImage(bytes.get(), static_cast<uint32_t>(size), image))
 	{
+		if (onlyCompressed && !bimg::isCompressed(image.m_format))
+			return false;
 		RenderTexture(&image, bytes.get(), static_cast<uint32_t>(size));
 		return true;
 	}
+	if (onlyCompressed)
+		return false;
 	const SafeBimg img = ParseImage(bytes.get(), size);
 	if (img)
 		RenderTexture(img.get());
 	return img != nullptr;
 }
+bool LoadAndRenderTexture(const char* const filename) { return LoadAndRender(filename, false); }
+bool LoadAndRenderCompressed(const char* const filename) { return LoadAndRender(filename, true); }
 
